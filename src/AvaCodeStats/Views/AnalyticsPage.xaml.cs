@@ -157,6 +157,7 @@ public partial class AnalyticsPage : UserControl, IPage
             m.Series.Add(new ChartSeries
             {
                 Name = ProviderFactory.DisplayName(provider), Color = p.ForProviderChart(provider), Kind = SeriesKind.Area, Smooth = true, Thickness = 2.25,
+                Dashed = !Palette.HasChartColour(provider), // grey: dashed to stand apart from the $0 line too
                 X = xs, Y = rep.Buckets.Select(b => b.ByProvider.TryGetValue(provider, out var v) ? Value(v) : 0).ToArray(),
             });
         }
