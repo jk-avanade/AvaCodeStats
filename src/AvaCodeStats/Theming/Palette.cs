@@ -104,6 +104,8 @@ internal sealed record Palette(
         OverPaceTint: C("#24F2B33D"), FarOverPaceTint: C("#38E34948"));
 
     // Avanade: tokens from the Avanade design system (clients/avanade/avanade-design).
+    // Claude, Codex and Copilot share the Cost and Tokens line charts, so they take chart slots 1-3 (orange, blue,
+    // magenta), the only ones validated for every pair; violet sat too close to Codex blue.
     // Accent fills/text meet contrast in each mode; raw #FF5800 is decoration only.
     private static readonly Palette AvanadeLight = new(
         false, "avanade",
@@ -111,7 +113,7 @@ internal sealed record Palette(
         Track: C("#14000000"), Hatch: C("#2E000000"), Marker: C("#E41C1C1C"),
         Text: C("#FF1C1C1C"), TextSecondary: C("#FF666666"), Grid: C("#FFE5E5E5"),
         Hero: C("#C24400"),
-        Claude: C("#FF5800"), Codex: C("#2A6DC8"), Copilot: C("#6250D6"), Antigravity: C("#0B8BB8"), Grok: C("#14A085"),
+        Claude: C("#FF5800"), Codex: C("#2A6DC8"), Copilot: C("#CE0569"), Antigravity: C("#0B8BB8"), Grok: C("#14A085"),
         Series: Cs("#FF5800", "#2A6DC8", "#CE0569", "#C98A00", "#14A085", "#6250D6", "#C80000", "#0B8BB8"),
         TypeShades: Cs("#FF9A63", "#FFE4D6", "#C24400", "#7A2B00"),
         AccentFill: C("#C24400"), AccentText: C("#A83B00"), TextOnAccent: C("#FFFFFF"),
@@ -123,7 +125,7 @@ internal sealed record Palette(
         Track: C("#17FFFFFF"), Hatch: C("#30FFFFFF"), Marker: C("#FFFFFFFF"),
         Text: C("#FFFFFFFF"), TextSecondary: C("#C5FFFFFF"), Grid: C("#14FFFFFF"),
         Hero: C("#FF7A33"),
-        Claude: C("#F05000"), Codex: C("#3D84E0"), Copilot: C("#8F84EA"), Antigravity: C("#1E92BF"), Grok: C("#14A085"),
+        Claude: C("#F05000"), Codex: C("#3D84E0"), Copilot: C("#D9348A"), Antigravity: C("#1E92BF"), Grok: C("#14A085"),
         Series: Cs("#F05000", "#3D84E0", "#D9348A", "#B88000", "#14A085", "#8F84EA", "#E34948", "#1E92BF"),
         TypeShades: Cs("#FF9A63", "#4C2A1A", "#FFC2A1", "#FF5800"),
         AccentFill: C("#FF9A63"), AccentText: C("#FFC2A1"), TextOnAccent: C("#000000"),
