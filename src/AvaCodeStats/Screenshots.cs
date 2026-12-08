@@ -100,12 +100,16 @@ internal static class Screenshots
         host.Collector.UseHistoryAsLastCollection();
     }
 
-    /// <summary>The quota most over pace in the active profile, among those Weekly+ keeps when it is on.</summary>
+    /// <summary>
+    /// The quota most over pace in the active profile: among those Weekly+ keeps when it is on, or any when the
+    /// profile has only short windows (the tour's video needs a quota shot).
+    /// </summary>
     private static UsageSnapshot? WorstQuota(AppHost host)
     {
         var s = host.Settings;
-        return host.Collector.PickTray(null,
-            x => s.InActiveProfile(x.ProviderId, x.AccountId) && (!s.HideShortWindows || BurnPage.IsLongWindow(x)), s.Thresholds);
+        bool InProfile(UsageSnapshot x) => s.InActiveProfile(x.ProviderId, x.AccountId);
+        return host.Collector.PickTray(null, x => InProfile(x) && (!s.HideShortWindows || BurnPage.IsLongWindow(x)), s.Thresholds)
+            ?? host.Collector.PickTray(null, InProfile, s.Thresholds);
     }
 
     /// <summary>A rendered shot and where its key parts are, in pixels of the image.</summary>
@@ -228,22 +232,32 @@ internal static class Screenshots
     }
 
     /// <summary>
-    /// Shortens the window when the page ends above its bottom (with Weekly+, Burn and Pace list fewer quotas than
-    /// their height allows for), so the shot has no empty space under the last card. Longer pages keep their height.
+    /// Once the page has filled in, shortens the window when the page ends above its bottom (with Weekly+, Burn and
+    /// Pace list fewer quotas than their height allows for), so the shot has no empty space under the last card.
+    /// Longer pages keep their height.
     /// </summary>
     private static async Task ShrinkToPageAsync(MainWindow main)
     {
         if (main.CurrentPage is not DependencyObject page) return;
-        await Task.Delay(800); // pages fill in after they load
         var tallest = main.Height;
-        for (var i = 0; i < 3; i++)
+        var shortest = Math.Min(main.MinHeight, tallest);
+        double? seen = null;
+        for (var i = 0; i < 15; i++)
         {
+            await Task.Delay(400);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             if (Find<ScrollViewer>(page) is not { ViewportHeight: > 0 } sv) return;
+            // Pages load their data in the background: wait until the content's height holds still between two looks.
+            if (seen is not { } last || Math.Abs(last - sv.ExtentHeight) > 0.5)
+            {
+                seen = sv.ExtentHeight;
+                continue;
+            }
             // A DIP to spare: the viewport snaps to whole pixels, and a fraction too short shows the scroll bar.
-            var height = Math.Min(tallest, main.Height + sv.ExtentHeight + 1 - sv.ViewportHeight);
+            var height = Math.Clamp(main.Height + sv.ExtentHeight + 1 - sv.ViewportHeight, shortest, tallest);
             if (Math.Abs(height - main.Height) < 0.5) return;
             main.Height = height;
+            seen = null; // look again after the resize
         }
     }
 
