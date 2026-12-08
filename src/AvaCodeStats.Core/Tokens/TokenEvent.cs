@@ -1,7 +1,7 @@
 namespace AvaCodeStats.Core.Tokens;
 
 /// <summary>
-/// One model call read from a local tool log (Claude Code, Codex).
+/// One model call read from a local tool log (Claude Code, Codex, GitHub Copilot, Antigravity).
 /// <see cref="Input"/> is uncached input only; cached input is in <see cref="CacheRead"/>.
 /// </summary>
 public sealed record TokenEvent(

@@ -6,7 +6,7 @@ namespace AvaCodeStats.Core.Tokens;
 
 /// <summary>
 /// Keeps token events copied out of tool logs, so history survives the tools cleaning up their own logs,
-/// and remembers how far each log file has been read so every scan only parses new lines.
+/// and remembers how far each log file has been read (or how each database looked) so every scan only parses what's new.
 /// </summary>
 public sealed class TokenStore
 {
@@ -181,6 +181,33 @@ public sealed class TokenStore
             cmd.Parameters.AddWithValue("$p", path);
             cmd.Parameters.AddWithValue("$o", consumed);
             cmd.Parameters.AddWithValue("$c", (object?)context ?? DBNull.Value);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// For files changed in place rather than appended to, such as SQLite databases: runs <paramref name="scan"/> when
+    /// <paramref name="stamp"/> (e.g. the file's size and write time) differs from the stamp stored for
+    /// <paramref name="path"/> by the last scan that completed, then stores it.
+    /// </summary>
+    public void ScanChanged(string path, string stamp, Action scan)
+    {
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT context FROM scan_state WHERE path = $p;";
+            cmd.Parameters.AddWithValue("$p", path);
+            if (cmd.ExecuteScalar() is string last && last == stamp) return;
+        }
+
+        scan();
+
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "INSERT INTO scan_state VALUES ($p, 0, $c) ON CONFLICT (path) DO UPDATE SET offset = 0, context = excluded.context;";
+            cmd.Parameters.AddWithValue("$p", path);
+            cmd.Parameters.AddWithValue("$c", stamp);
             cmd.ExecuteNonQuery();
         }
     }
