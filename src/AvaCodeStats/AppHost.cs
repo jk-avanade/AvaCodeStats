@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using AvaCodeStats.Core;
+using AvaCodeStats.Core.Providers.GitHubCopilot;
 using AvaCodeStats.Core.Storage;
 using AvaCodeStats.Core.Tokens;
 using AvaCodeStats.Theming;
@@ -50,6 +51,7 @@ internal sealed class AppHost : IDisposable
     {
         ReadOnly = true;
         Settings.ReadOnly = true;
+        Settings.CopilotSignedIn = CopilotLogs.SignedInLogin(CopilotLogs.DefaultHome);
         ThemeService.Initialise(Settings);
     }
 
@@ -89,10 +91,12 @@ internal sealed class AppHost : IDisposable
             Settings.Save();
         }
 
+        Settings.CopilotSignedIn ??= CopilotLogs.SignedInLogin(CopilotLogs.DefaultHome);
+        var copilotLogsAccount = CopilotLogs.Account(Settings, Settings.CopilotSignedIn);
         var providers = new List<Core.Providers.IUsageProvider>();
         foreach (var s in Settings.Subscriptions.Where(s => s.Enabled))
         {
-            try { providers.Add(ProviderFactory.Create(s, Collector.Tokens, Settings.CodexLiveUsage)); }
+            try { providers.Add(ProviderFactory.Create(s, Collector.Tokens, Settings.CodexLiveUsage, copilotLogsAccount)); }
             catch (NotSupportedException) { /* unknown provider in settings: skip */ }
         }
         Collector.Providers = providers;

@@ -8,7 +8,7 @@ using AvaCodeStats.Theming;
 
 namespace AvaCodeStats.Views;
 
-/// <summary>Cost and token usage of local AI tools (Claude Code, Codex), read from their session logs.</summary>
+/// <summary>Cost and token usage of local AI tools (Claude Code, Codex, GitHub Copilot), read from their session logs.</summary>
 public partial class AnalyticsPage : UserControl, IPage
 {
     public const string CostMode = "cost";
@@ -27,8 +27,8 @@ public partial class AnalyticsPage : UserControl, IPage
         InitializeComponent();
         Range30.IsChecked = true;
         Intro.Text = IsCost
-            ? "Claude Code and Codex, read from their local session logs. Cost is an API list-price estimate of the same usage."
-            : "Claude Code and Codex, read from their local session logs.";
+            ? "Claude Code, Codex and GitHub Copilot, read from their local session logs. Cost is an API list-price estimate of the same usage."
+            : "Claude Code, Codex and GitHub Copilot, read from their local session logs.";
         if (!IsCost)
         {
             SpeedCard.Visibility = Visibility.Collapsed;
@@ -149,7 +149,7 @@ public partial class AnalyticsPage : UserControl, IPage
             XMin = xs.Length > 0 ? xs[0] : 0, XMax = xs.Length > 1 ? xs[^1] : 1,
             FormatY = v => IsCost ? (v == 0 ? "$0" : $"${v:0.##}") : Fmt.Tokens(v),
             FormatValue = v => IsCost ? Fmt.Money(v) : Fmt.Tokens(v),
-            EmptyText = "No Claude Code or Codex activity in this range.",
+            EmptyText = "No Claude Code, Codex or Copilot activity in this range.",
         };
         foreach (var provider in rep.ByProvider.OrderByDescending(g => Value(g.Totals)).Select(g => g.Key))
         {

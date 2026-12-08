@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AvaCodeStats.Core.Providers.GitHubCopilot;
 using AvaCodeStats.Core.Tokens;
 
 namespace AvaCodeStats.Core;
@@ -35,7 +36,7 @@ public sealed class SubscriptionConfig
     /// <summary>GitHub Copilot: "gh" (GitHub CLI) or "env:VARIABLE_NAME".</summary>
     public string TokenSource { get; set; } = "gh";
 
-    /// <summary>Claude Code / Codex: their home folder. Empty = the default (~/.claude, ~/.codex).</summary>
+    /// <summary>Claude Code / Codex / GitHub Copilot: their home folder. Empty = the default (~/.claude, ~/.codex, ~/.copilot).</summary>
     public string? Path { get; set; }
 
     public bool Enabled { get; set; } = true;
@@ -103,6 +104,16 @@ public sealed class AppSettings
     /// <summary>Hide short (sub-weekly, e.g. 5-hour/daily) quotas on Burn and Pace to reduce chart noise.</summary>
     public bool HideShortWindows { get; set; }
 
+    /// <summary>
+    /// GitHub login of the Copilot subscription that the Copilot logs on this PC (~/.copilot) count under on the Cost
+    /// and Tokens pages. Null = the account the Copilot app here is signed in with, or the only Copilot subscription.
+    /// </summary>
+    public string? CopilotLogsAccount { get; set; }
+
+    /// <summary>The account the Copilot app on this PC is signed in with, looked up at startup.</summary>
+    [JsonIgnore]
+    public string? CopilotSignedIn { get; set; }
+
     [JsonIgnore]
     public PaceThresholds Thresholds => new(OnPaceDays, FarOverDays);
 
@@ -116,8 +127,14 @@ public sealed class AppSettings
     public bool InActiveProfile(string providerId, string accountId) => InProfile(ActiveProfile, providerId, accountId);
 
     /// <summary>Token log sources ("provider:account") visible in <paramref name="profile"/> (default: the active one).</summary>
-    public IReadOnlySet<string> ActiveSources(string? profile = null) =>
-        Subscriptions.Where(s => s.Enabled && InProfile(profile ?? ActiveProfile, s.Provider, s.Account)).Select(s => s.Source).ToHashSet();
+    public IReadOnlySet<string> ActiveSources(string? profile = null)
+    {
+        var sources = Subscriptions.Where(s => s.Enabled && InProfile(profile ?? ActiveProfile, s.Provider, s.Account)).Select(s => s.Source).ToHashSet();
+        // The Copilot logs on this PC count with the Copilot subscription they belong to.
+        if (CopilotLogs.Account(this, CopilotSignedIn) is { } login && sources.Contains($"{CopilotQuotaParser.ProviderId}:{login}"))
+            sources.Add(CopilotLogs.Source);
+        return sources;
+    }
 
     public static string DataDirectory { get; } =
         Environment.GetEnvironmentVariable("AVACODESTATS_DATA")
