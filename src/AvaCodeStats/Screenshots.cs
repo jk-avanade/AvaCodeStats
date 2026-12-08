@@ -42,7 +42,7 @@ internal static class Screenshots
             host.ShowDashboard("limits");
             var main = host.Dashboard!;
             AllowTallerThanScreen(main);
-            await MoveOffScreenAsync(main);
+            await MoveOffScreenAsync(main, Width, Pages.Max(p => p.Height));
             foreach (var (page, height) in Pages)
             {
                 main.Width = Width;
@@ -65,6 +65,7 @@ internal static class Screenshots
             host.ShowSummary();
             var popup = host.Summary!;
             AllowTallerThanScreen(popup);
+            KeepSizeAcrossScaling(popup);
             // The whole list, no scrolling: size the window to its content's natural height.
             popup.MaxHeight = double.PositiveInfinity;
             popup.SizeToContent = SizeToContent.Manual;
@@ -159,9 +160,7 @@ internal static class Screenshots
 
             host.ShowDashboard("limits");
             var main = host.Dashboard!;
-            await MoveOffScreenAsync(main);
-            main.Width = Width;
-            main.Height = 800;
+            await MoveOffScreenAsync(main, Width, 800);
             (string, FrameworkElement?)[] chrome =
                 [("switch", main.ProfileSwitch), ("work", main.ProfileWork), ("personal", main.ProfilePersonal), ("all", main.ProfileUnified)];
             await Take(main, "limits", chrome);
@@ -210,6 +209,7 @@ internal static class Screenshots
             host.ShowSummary();
             var popup = host.Summary!;
             AllowTallerThanScreen(popup);
+            KeepSizeAcrossScaling(popup);
             popup.MaxHeight = double.PositiveInfinity;
             popup.SizeToContent = SizeToContent.Manual;
             var content = (FrameworkElement)popup.Content;
@@ -262,19 +262,37 @@ internal static class Screenshots
     }
 
     /// <summary>
-    /// Moves the dashboard off screen as a normal window. There it belongs to the monitor nearest that point, and when
-    /// that monitor's scaling differs from the one it opened on, the first resize there switches it to that scaling
-    /// and grows or shrinks it to match (with a second monitor at 100% beside a laptop at 150%, 1280 became 1920).
-    /// So resize it once here, and set the real size after this.
+    /// Moves the dashboard off screen as a normal window at the largest size it will take, so a change of scaling there
+    /// (see <see cref="KeepSizeAcrossScaling"/>) happens and settles before the first shot.
     /// </summary>
-    private static async Task MoveOffScreenAsync(Window window)
+    private static async Task MoveOffScreenAsync(Window window, double width, double height)
     {
+        KeepSizeAcrossScaling(window);
         window.WindowState = WindowState.Normal;
         window.Left = OffScreen;
         window.Top = OffScreen;
-        window.Width = Width;
-        window.Height = 800;
+        window.Width = width;
+        window.Height = height;
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>
+    /// Off screen, a window belongs to the monitor nearest it, which can change as it is resized. When that monitor's
+    /// scaling differs, Windows rescales the window to match: with a monitor at 100% beside a laptop at 150%, a
+    /// 1280 × 1274 dashboard became 1920 × 1911. Put back the size it had, so the shots keep the size asked for.
+    /// </summary>
+    private static void KeepSizeAcrossScaling(Window window)
+    {
+        window.DpiChanged += (_, _) =>
+        {
+            var (width, height) = (window.Width, window.Height);
+            window.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                window.Width = width;
+                window.Height = height;
+            });
+        };
     }
 
     private static T? Find<T>(DependencyObject root) where T : DependencyObject
