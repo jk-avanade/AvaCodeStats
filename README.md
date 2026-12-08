@@ -14,7 +14,7 @@ A Windows tray app that tracks AI coding subscriptions, shows whether you are bu
   - **Burn**: every quota in the profile at once, one subscription's quotas, or one quota. Several quotas show how many are over pace, each quota's share used over 24 hours to 90 days (up to the whole quota, 100%), what runs out before its reset, and a table of every quota with its pace and burn in the range (click a row for its detail). One quota shows pace cards, the cumulative burn against the even-pace line with a projection, the daily burn against the daily allowance, and a history of earlier periods.
   - **Pace**: the same choice of quotas, as how far each one is over (+) or under (−) an even pace over time: the share used minus the share of the period gone, from −100% to +100%. Over pace is shaded amber, deepening to red towards +100%, and under pace green. Between readings the line falls as time passes, and it starts again from 0 at each reset. It also shows the quotas furthest over and under pace, the average now and over the range, and a table with a bar either side of even pace.
   - **Weekly+** (on Burn and Pace) leaves out the 5-hour and daily windows, whose sawtooth hides the weekly and monthly trend; **All** shows them too.
-  - **Cost / Tokens**: Claude Code, Codex and GitHub Copilot usage from their local session logs. It covers the past 24 hours, 7, 30 or 90 days, split by tool and model, plus cache savings and a breakdown by day. Cost is an API list-price estimate.
+  - **Cost / Tokens**: Claude Code, Codex, GitHub Copilot and Antigravity usage from their logs on this PC. It covers the past 24 hours, 7, 30 or 90 days, split by tool and model, plus cache savings and a breakdown by day. Cost is an API list-price estimate. Claude, Codex and Copilot have their own colours in the charts and other tools are grey, because a line chart can't keep a fourth colour apart from the other three.
   - **Settings**: theme and brand, tray profile and quota, alert levels, which profile each subscription belongs to, polling interval.
 - **Profiles**: Work, Personal, or All. The dashboard and the tray each have their own (switch at the top of the dashboard, in the popup, or in the tray menu).
 
@@ -27,7 +27,7 @@ A Windows tray app that tracks AI coding subscriptions, shows whether you are bu
 | Burn: all quotas, or one subscription's | Burn: one quota against an even pace |
 |---|---|
 | <img src="docs/screenshots/burn.png" alt="Burn page, all quotas" width="440"> | <img src="docs/screenshots/burn-quota.png" alt="Burn page, one quota" width="440"> |
-| **Pace**: over (+) or under (−) an even pace, over time | **Cost**: API-price estimate from local session logs |
+| **Pace**: over (+) or under (−) an even pace, over time | **Cost**: API-price estimate from local logs |
 | <img src="docs/screenshots/pace.png" alt="Pace page, all quotas" width="440"> | <img src="docs/screenshots/cost.png" alt="Cost page" width="440"> |
 | **Tokens** | **Settings** |
 | <img src="docs/screenshots/tokens.png" alt="Tokens page" width="440"> | <img src="docs/screenshots/settings.png" alt="Settings page" width="440"> |
@@ -41,10 +41,10 @@ Click a subscription's header to fold it to its most pressing quota (worst pace,
 | GitHub Copilot | `api.github.com/copilot_internal/user`, the endpoint the Copilot extensions use for their own quota display. The token comes from the GitHub CLI (`gh auth token --user <login>`), so every `gh` account can be tracked. | `~/.copilot/session-state/*/events.jsonl`: every model call and context compaction of the Copilot CLI, the Copilot app and tools built on them. The logs don't name the GitHub account, so they count under the account the Copilot app on this PC is signed in with (or `copilotLogsAccount`). |
 | Claude (Claude Code) | `api.anthropic.com/api/oauth/usage`, the endpoint behind Claude Code's `/usage`, using the sign-in Claude Code keeps in `~/.claude/.credentials.json`. It's read-only: the app never refreshes the token, so Claude Code's own login is untouched. | `~/.claude/projects/**/*.jsonl` |
 | Codex | `chatgpt.com/backend-api/wham/usage` (Codex's own usage endpoint) with the ChatGPT sign-in Codex keeps in `~/.codex/auth.json`, read-only; falls back to the rate-limit windows in its session logs | `~/.codex/sessions`, `~/.codex/archived_sessions` |
-| Antigravity | The Antigravity CLI: `agy -p "/quota" --output-format json` (answers without starting an agent turn or spending quota). Weekly and 5-hour limits per model group (Gemini, Claude & GPT, Gemini Argon). Read at most every 10 minutes. | – (no local token log) |
+| Antigravity | The Antigravity CLI: `agy -p "/quota" --output-format json` (answers without starting an agent turn or spending quota). Weekly and 5-hour limits per model group (Gemini, Claude & GPT, Gemini Argon). Read at most every 10 minutes. | Its conversation databases (`conversations/*.db`, SQLite), kept by the agy CLI in `~/.gemini/antigravity-cli` and by T3 Code's Antigravity sessions in `~/.t3/userdata/providers/antigravity/*/antigravity-acp`. Each model call's tokens are in the metadata of the step it produced. A database is read again only after it changes. They count under the first Antigravity subscription. |
 | Grok Bot | The weekly-usage cache the Grok Bot desktop app keeps in `%APPDATA%\Grok Bot\sand-client-persistence` (plain JSON; no credentials touched). As fresh as the app's last refresh, so open Grok Bot now and then. | – (no local token log) |
 
-Snapshots are stored in SQLite every 5 minutes: changes always, unchanged readings at most hourly. Log files are read incrementally and their token events are copied into the database, so history survives the tools cleaning up their own logs.
+Snapshots are stored in SQLite every 5 minutes: changes always, unchanged readings at most hourly. Log files are read incrementally (conversation databases when they change) and their token events are copied into the database, so history survives the tools cleaning up their own logs.
 
 Data lives in `%LOCALAPPDATA%\AvaCodeStats` (`settings.json`, `usage.db`). Set `AVACODESTATS_DATA` to use another folder.
 
