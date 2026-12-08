@@ -24,6 +24,9 @@ internal static class Screenshots
     private const double Scale = 1.5;
     private const double OffScreen = -30000;
 
+    /// <summary>Dashboard width in the shots (DIPs).</summary>
+    private const double Width = 1280;
+
     /// <summary>Page and the dashboard height (DIPs) that shows it without cutting a card in half; a shorter page gets less.</summary>
     private static readonly (string Page, double Height)[] Pages =
         [("limits", 1274), ("burn", 1500), ("pace", 1500), ("cost", 1180), ("tokens", 1180), ("settings", 1170)];
@@ -39,12 +42,10 @@ internal static class Screenshots
             host.ShowDashboard("limits");
             var main = host.Dashboard!;
             AllowTallerThanScreen(main);
-            main.WindowState = WindowState.Normal;
-            main.Left = OffScreen;
-            main.Top = OffScreen;
-            main.Width = 1280;
+            await MoveOffScreenAsync(main);
             foreach (var (page, height) in Pages)
             {
+                main.Width = Width;
                 main.Height = height;
                 main.Navigate(page);
                 await ShrinkToPageAsync(main);
@@ -53,6 +54,7 @@ internal static class Screenshots
             // Burn opens on the overview; also show one quota in detail (the one most over pace).
             if (WorstQuota(host) is { } worst)
             {
+                main.Width = Width;
                 main.Height = 980;
                 main.ShowBurn(worst.Key);
                 await ShrinkToPageAsync(main);
@@ -157,10 +159,8 @@ internal static class Screenshots
 
             host.ShowDashboard("limits");
             var main = host.Dashboard!;
-            main.WindowState = WindowState.Normal;
-            main.Left = OffScreen;
-            main.Top = OffScreen;
-            main.Width = 1280;
+            await MoveOffScreenAsync(main);
+            main.Width = Width;
             main.Height = 800;
             (string, FrameworkElement?)[] chrome =
                 [("switch", main.ProfileSwitch), ("work", main.ProfileWork), ("personal", main.ProfilePersonal), ("all", main.ProfileUnified)];
@@ -259,6 +259,22 @@ internal static class Screenshots
             main.Height = height;
             seen = null; // look again after the resize
         }
+    }
+
+    /// <summary>
+    /// Moves the dashboard off screen as a normal window. There it belongs to the monitor nearest that point, and when
+    /// that monitor's scaling differs from the one it opened on, the first resize there switches it to that scaling
+    /// and grows or shrinks it to match (with a second monitor at 100% beside a laptop at 150%, 1280 became 1920).
+    /// So resize it once here, and set the real size after this.
+    /// </summary>
+    private static async Task MoveOffScreenAsync(Window window)
+    {
+        window.WindowState = WindowState.Normal;
+        window.Left = OffScreen;
+        window.Top = OffScreen;
+        window.Width = Width;
+        window.Height = 800;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
     }
 
     private static T? Find<T>(DependencyObject root) where T : DependencyObject
