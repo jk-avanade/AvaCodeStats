@@ -24,7 +24,7 @@ internal static class Screenshots
     private const double Scale = 1.5;
     private const double OffScreen = -30000;
 
-    /// <summary>Page and the dashboard height (DIPs) that shows it without cutting a card in half.</summary>
+    /// <summary>Page and the dashboard height (DIPs) that shows it without cutting a card in half; a shorter page gets less.</summary>
     private static readonly (string Page, double Height)[] Pages =
         [("limits", 1274), ("burn", 1500), ("pace", 1500), ("cost", 1180), ("tokens", 1180), ("settings", 1170)];
 
@@ -33,7 +33,6 @@ internal static class Screenshots
         try
         {
             Directory.CreateDirectory(folder);
-            var s = host.Settings;
             // Shows folding in the popup: the subscription with the most quotas is folded.
             Prepare(host);
 
@@ -48,13 +47,15 @@ internal static class Screenshots
             {
                 main.Height = height;
                 main.Navigate(page);
+                await ShrinkToPageAsync(main);
                 await RenderAsync(main, Path.Combine(folder, $"{page}.png"));
             }
             // Burn opens on the overview; also show one quota in detail (the one most over pace).
-            if (host.Collector.PickTray(null, x => s.InActiveProfile(x.ProviderId, x.AccountId), s.Thresholds) is { } worst)
+            if (WorstQuota(host) is { } worst)
             {
                 main.Height = 980;
                 main.ShowBurn(worst.Key);
+                await ShrinkToPageAsync(main);
                 await RenderAsync(main, Path.Combine(folder, "burn-quota.png"));
             }
             main.Close();
@@ -82,17 +83,29 @@ internal static class Screenshots
         }
     }
 
-    /// <summary>Puts the recorded data in the same state as the screenshots: every profile, nothing folded.</summary>
+    /// <summary>
+    /// Puts the recorded data in the same state as the screenshots: every profile, nothing folded, and Burn and Pace
+    /// on Weekly+ (over 30 days, 5-hour windows are mostly noise).
+    /// </summary>
     private static void Prepare(AppHost host)
     {
         var s = host.Settings;
         s.ActiveProfile = Profiles.Unified;
         s.TrayProfile = Profiles.Unified;
+        s.HideShortWindows = true;
         s.CollapsedGroups.Clear();
         s.CollapsedTrayGroups = host.Collector.Latest.Values
             .GroupBy(x => $"{x.ProviderId}:{x.AccountId}")
             .OrderByDescending(g => g.Count()).Take(1).Select(g => g.Key).ToList();
         host.Collector.UseHistoryAsLastCollection();
+    }
+
+    /// <summary>The quota most over pace in the active profile, among those Weekly+ keeps when it is on.</summary>
+    private static UsageSnapshot? WorstQuota(AppHost host)
+    {
+        var s = host.Settings;
+        return host.Collector.PickTray(null,
+            x => s.InActiveProfile(x.ProviderId, x.AccountId) && (!s.HideShortWindows || BurnPage.IsLongWindow(x)), s.Thresholds);
     }
 
     /// <summary>A rendered shot and where its key parts are, in pixels of the image.</summary>
@@ -178,7 +191,7 @@ internal static class Screenshots
                 burn.ShowScope("all");
                 await Take(main, name, Overview(burn));
             }
-            if (host.Collector.PickTray(null, x => s.InActiveProfile(x.ProviderId, x.AccountId), s.Thresholds) is { } worst)
+            if (WorstQuota(host) is { } worst)
             {
                 main.ShowBurn(worst.Key);
                 await Take(main, "quota", [.. chrome, ("ring", burn.Ring), ("kpis", burn.Kpis), ("chart", burn.Chart)]);
@@ -211,6 +224,26 @@ internal static class Screenshots
         finally
         {
             Application.Current.Shutdown();
+        }
+    }
+
+    /// <summary>
+    /// Shortens the window when the page ends above its bottom (with Weekly+, Burn and Pace list fewer quotas than
+    /// their height allows for), so the shot has no empty space under the last card. Longer pages keep their height.
+    /// </summary>
+    private static async Task ShrinkToPageAsync(MainWindow main)
+    {
+        if (main.CurrentPage is not DependencyObject page) return;
+        await Task.Delay(800); // pages fill in after they load
+        var tallest = main.Height;
+        for (var i = 0; i < 3; i++)
+        {
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            if (Find<ScrollViewer>(page) is not { ViewportHeight: > 0 } sv) return;
+            // A DIP to spare: the viewport snaps to whole pixels, and a fraction too short shows the scroll bar.
+            var height = Math.Min(tallest, main.Height + sv.ExtentHeight + 1 - sv.ViewportHeight);
+            if (Math.Abs(height - main.Height) < 0.5) return;
+            main.Height = height;
         }
     }
 

@@ -50,7 +50,8 @@ public partial class BurnPage : UserControl, IPage
         Refresh();
     }
 
-    private static bool IsLongWindow(UsageSnapshot s) => s.PeriodEndUtc - s.PeriodStartUtc >= TimeSpan.FromDays(6);
+    /// <summary>A weekly or longer quota: the ones Weekly+ keeps.</summary>
+    internal static bool IsLongWindow(UsageSnapshot s) => s.PeriodEndUtc - s.PeriodStartUtc >= TimeSpan.FromDays(6);
 
     private IReadOnlyList<LimitItem> FilteredItems(out int totalCount)
     {
