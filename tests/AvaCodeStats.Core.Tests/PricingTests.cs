@@ -19,6 +19,18 @@ public class PricingTests
     }
 
     [Fact]
+    public void A_price_id_only_covers_ids_that_go_on_after_a_separator()
+    {
+        var prices = new PriceTable();
+
+        Assert.Equal("claude-opus-5", prices.Find("claude-opus-5.50")!.Model); // not claude-opus-5-5
+        Assert.Null(prices.Find("gpt-6-solar"));                            // not gpt-6-sol
+        Assert.Equal("claude-haiku-4-5", prices.Find("claude-haiku-4-5@20251001")!.Model);
+        Assert.Equal("claude-opus-5-5", prices.Find("claude-opus-5-5[1m]")!.Model);
+        Assert.Equal("gpt-7", new PriceTable([new ModelPrice { Model = "gpt-7" }]).Find("gpt-7-preview")!.Model);
+    }
+
+    [Fact]
     public void Gpt_calls_over_272K_input_tokens_cost_long_context_rates()
     {
         var prices = new PriceTable();

@@ -82,19 +82,24 @@ public sealed class PriceTable
     }
 
     /// <summary>
-    /// The price whose model id is the longest prefix of <paramref name="model"/>. Dots and dashes count as the same,
-    /// since tools write versions both ways (Copilot logs "claude-opus-5.5" for Anthropic's "claude-opus-5-5").
+    /// The price whose model id is the longest prefix of <paramref name="model"/> that ends at a separator: "gemini-4-neon"
+    /// prices "gemini-4-neon-xhigh", but "claude-opus-5-5" doesn't price "claude-opus-5-50". Dots and dashes count as the
+    /// same, since tools write versions both ways (Copilot logs "claude-opus-5.5" for Anthropic's "claude-opus-5-5").
     /// </summary>
     public ModelPrice? Find(string model)
     {
         var key = Key(model);
         return _prices
-            .Where(p => key.StartsWith(Key(p.Model), StringComparison.OrdinalIgnoreCase))
+            .Where(p => Prefixes(Key(p.Model), key))
             .OrderByDescending(p => p.Model.Length)
             .FirstOrDefault();
     }
 
     private static string Key(string model) => model.Replace('.', '-');
+
+    private static bool Prefixes(string prefix, string model) =>
+        model.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+        && (model.Length == prefix.Length || prefix.Length == 0 || !char.IsLetterOrDigit(prefix[^1]) || !char.IsLetterOrDigit(model[prefix.Length]));
 
     public CostParts Cost(TokenEvent e)
     {
