@@ -299,11 +299,11 @@ public partial class BurnPage : UserControl, IPage
         };
         if (_pace)
         {
-            // Over pace is tinted amber, deepening to red towards +100%, and under pace green, in the status colours
-            // the page's text uses. Faint, so the lines and the even-pace label stay readable.
-            static Color Tint(Color c, byte alpha) => Color.FromArgb(alpha, c.R, c.G, c.B);
-            m.Bands.Add(new ChartBand(0, 100, Tint(p.Warn, 30), Tint(p.Bad, 44)));
-            m.Bands.Add(new ChartBand(0, -100, Tint(p.Good, 26), Tint(p.Good, 16)));
+            // Over pace is tinted amber, deepening to red towards +100%, and under pace green, after the status
+            // colours the page's text uses. Faint, so the lines and the even-pace label stay readable.
+            var tints = p.PaceTints;
+            m.Bands.Add(new ChartBand(0, 100, tints.Over, tints.FarOver));
+            m.Bands.Add(new ChartBand(0, -100, tints.Under, tints.FarUnder));
         }
         foreach (var (i, points) in series)
         {

@@ -36,9 +36,21 @@ internal sealed record Palette(
     Color? AccentFill = null,
     Color? AccentText = null,
     Color? TextOnAccent = null,
-    Color[]? Aurora = null)
+    Color[]? Aurora = null,
+    Color? OverPaceTint = null,
+    Color? FarOverPaceTint = null)
 {
     public bool IsAvanade => Brand == "avanade";
+
+    /// <summary>
+    /// Faint tints behind the Pace chart: amber at even pace deepening to red at +100%, and green under pace, fading
+    /// towards −100%. They follow the status colours; the dark palettes set deeper over-pace tints, because their
+    /// pastel text colours turn muddy (olive, mauve) when laid thinly over a dark card.
+    /// </summary>
+    public (Color Over, Color FarOver, Color Under, Color FarUnder) PaceTints =>
+        (OverPaceTint ?? Faint(Warn, 30), FarOverPaceTint ?? Faint(Bad, 44), Faint(Good, 26), Faint(Good, 16));
+
+    private static Color Faint(Color c, byte alpha) => Color.FromArgb(alpha, c.R, c.G, c.B);
 
     public Color ForStatus(PaceStatus s) => s switch
     {
@@ -88,7 +100,8 @@ internal sealed record Palette(
         Hero: C("#FFFFFFFF"),
         Claude: C("#E08A6A"), Codex: C("#D5D8DE"), Copilot: C("#A99CF5"), Antigravity: C("#8AB4F8"), Grok: C("#5FD3BD"),
         Series: Cs("#60A5FA", "#E08A6A", "#A99CF5", "#4CC777", "#F2B33D", "#38BDF8", "#F472B6", "#9A9A9A"),
-        TypeShades: Cs("#6B7079", "#3A3E45", "#A4AAB2", "#F2F3F5"));
+        TypeShades: Cs("#6B7079", "#3A3E45", "#A4AAB2", "#F2F3F5"),
+        OverPaceTint: C("#24F2B33D"), FarOverPaceTint: C("#38E34948"));
 
     // Avanade: tokens from the Avanade design system (clients/avanade/avanade-design).
     // Accent fills/text meet contrast in each mode; raw #FF5800 is decoration only.
@@ -114,5 +127,6 @@ internal sealed record Palette(
         Series: Cs("#F05000", "#3D84E0", "#D9348A", "#B88000", "#14A085", "#8F84EA", "#E34948", "#1E92BF"),
         TypeShades: Cs("#FF9A63", "#4C2A1A", "#FFC2A1", "#FF5800"),
         AccentFill: C("#FF9A63"), AccentText: C("#FFC2A1"), TextOnAccent: C("#000000"),
-        Aurora: Cs("#CE0569", "#FF5800"));
+        Aurora: Cs("#CE0569", "#FF5800"),
+        OverPaceTint: C("#26E0A526"), FarOverPaceTint: C("#38E34948"));
 }
