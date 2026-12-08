@@ -8,7 +8,7 @@ using AvaCodeStats.Theming;
 
 namespace AvaCodeStats.Views;
 
-/// <summary>Cost and token usage of local AI tools (Claude Code, Codex, GitHub Copilot), read from their session logs.</summary>
+/// <summary>Cost and token usage of local AI tools (Claude Code, Codex, GitHub Copilot, Antigravity), read from their logs.</summary>
 public partial class AnalyticsPage : UserControl, IPage
 {
     public const string CostMode = "cost";
@@ -27,8 +27,8 @@ public partial class AnalyticsPage : UserControl, IPage
         InitializeComponent();
         Range30.IsChecked = true;
         Intro.Text = IsCost
-            ? "Claude Code, Codex and GitHub Copilot, read from their local session logs.\nCost is an API list-price estimate of the same usage."
-            : "Claude Code, Codex and GitHub Copilot, read from their local session logs.";
+            ? "Claude Code, Codex, GitHub Copilot and Antigravity, read from their logs on this PC.\nCost is an API list-price estimate of the same usage."
+            : "Claude Code, Codex, GitHub Copilot and Antigravity, read from their logs on this PC.";
         if (!IsCost)
         {
             SpeedCard.Visibility = Visibility.Collapsed;
@@ -108,7 +108,7 @@ public partial class AnalyticsPage : UserControl, IPage
             ProviderFactory.DisplayName(g.Key), $"{g.Sessions} sessions", Show(Value(g.Totals)),
             IsCost ? $"{Value(g.Totals) / total:P1} of cost · {Fmt.Tokens(g.Totals.Total)} tokens"
                    : $"{Value(g.Totals) / total:P1} of tokens · {Fmt.Money(g.Totals.Cost.Total)}",
-            ThemeService.Brush(p.ForProvider(g.Key)))).ToList();
+            ThemeService.Brush(p.ForProviderChart(g.Key)))).ToList();
 
         var t = rep.Totals;
         Totals.ItemsSource = new[]
@@ -150,13 +150,13 @@ public partial class AnalyticsPage : UserControl, IPage
             XMin = xs.Length > 0 ? xs[0] : 0, XMax = xs.Length > 1 ? xs[^1] : 1,
             FormatY = v => IsCost ? (v == 0 ? "$0" : $"${v:0.##}") : Fmt.Tokens(v),
             FormatValue = v => IsCost ? Fmt.Money(v) : Fmt.Tokens(v),
-            EmptyText = "No Claude Code, Codex or Copilot activity in this range.",
+            EmptyText = "No Claude Code, Codex, Copilot or Antigravity activity in this range.",
         };
         foreach (var provider in rep.ByProvider.OrderByDescending(g => Value(g.Totals)).Select(g => g.Key))
         {
             m.Series.Add(new ChartSeries
             {
-                Name = ProviderFactory.DisplayName(provider), Color = p.ForProvider(provider), Kind = SeriesKind.Area, Smooth = true, Thickness = 2.25,
+                Name = ProviderFactory.DisplayName(provider), Color = p.ForProviderChart(provider), Kind = SeriesKind.Area, Smooth = true, Thickness = 2.25,
                 X = xs, Y = rep.Buckets.Select(b => b.ByProvider.TryGetValue(provider, out var v) ? Value(v) : 0).ToArray(),
             });
         }
@@ -191,7 +191,7 @@ public partial class AnalyticsPage : UserControl, IPage
 
         Rows.ItemsSource = source.Select((x, i) =>
         {
-            var color = x.provider.Length > 0 ? p.ForProvider(x.provider) : p.Series[0];
+            var color = x.provider.Length > 0 ? p.ForProviderChart(x.provider) : p.Series[0];
             var share = Value(x.t) / total;
             var priced = x.t.Cost.Priced || x.t.Cost.Total > 0;
             return new Row(i + 1, x.name, x.tool, priced ? Fmt.Money(x.t.Cost.Total) : "–", $"{share:P1}", Fmt.Tokens(x.t.Total),

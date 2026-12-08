@@ -38,9 +38,21 @@ internal sealed record Palette(
     Color? TextOnAccent = null,
     Color[]? Aurora = null,
     Color? OverPaceTint = null,
-    Color? FarOverPaceTint = null)
+    Color? FarOverPaceTint = null,
+    Color? OtherLine = null)
 {
     public bool IsAvanade => Brand == "avanade";
+
+    /// <summary>
+    /// A provider's colour on the Cost and Tokens pages, whose line charts can put any two providers side by side. Only
+    /// Claude, Codex and Copilot have colours that stay apart for every pair (Avanade's chart slots 1-3; checked with the
+    /// dataviz palette validator in both modes), so other tools are grey there, as the Avanade design system asks.
+    /// </summary>
+    public Color ForProviderChart(string providerId) => providerId switch
+    {
+        ClaudeCodeProvider.Id or CodexProvider.Id or CopilotQuotaParser.ProviderId => ForProvider(providerId),
+        _ => OtherLine ?? Neutral,
+    };
 
     /// <summary>
     /// Faint tints behind the Pace chart: amber at even pace deepening to red at +100%, and green under pace, fading
@@ -90,7 +102,8 @@ internal sealed record Palette(
         Hero: C("#E4000000"),
         Claude: C("#C15F3C"), Codex: C("#3C4048"), Copilot: C("#6E5BD9"), Antigravity: C("#1A73E8"), Grok: C("#127A6A"),
         Series: Cs("#2A6DC8", "#C15F3C", "#6E5BD9", "#14A085", "#C98A00", "#0B8BB8", "#CE0569", "#5C5C5C"),
-        TypeShades: Cs("#8A8F98", "#C9CDD3", "#5B6069", "#1F2329"));
+        TypeShades: Cs("#8A8F98", "#C9CDD3", "#5B6069", "#1F2329"),
+        OtherLine: C("#A0A0A0"));
 
     private static readonly Palette DefaultDark = new(
         true, "default",
@@ -101,7 +114,7 @@ internal sealed record Palette(
         Claude: C("#E08A6A"), Codex: C("#D5D8DE"), Copilot: C("#A99CF5"), Antigravity: C("#8AB4F8"), Grok: C("#5FD3BD"),
         Series: Cs("#60A5FA", "#E08A6A", "#A99CF5", "#4CC777", "#F2B33D", "#38BDF8", "#F472B6", "#9A9A9A"),
         TypeShades: Cs("#6B7079", "#3A3E45", "#A4AAB2", "#F2F3F5"),
-        OverPaceTint: C("#24F2B33D"), FarOverPaceTint: C("#38E34948"));
+        OverPaceTint: C("#24F2B33D"), FarOverPaceTint: C("#38E34948"), OtherLine: C("#7A7A7A"));
 
     // Avanade: tokens from the Avanade design system (clients/avanade/avanade-design).
     // Claude, Codex and Copilot share the Cost and Tokens line charts, so they take chart slots 1-3 (orange, blue,
@@ -117,7 +130,7 @@ internal sealed record Palette(
         Series: Cs("#FF5800", "#2A6DC8", "#CE0569", "#C98A00", "#14A085", "#6250D6", "#C80000", "#0B8BB8"),
         TypeShades: Cs("#FF9A63", "#FFE4D6", "#C24400", "#7A2B00"),
         AccentFill: C("#C24400"), AccentText: C("#A83B00"), TextOnAccent: C("#FFFFFF"),
-        Aurora: Cs("#CE0569", "#FF5800"));
+        Aurora: Cs("#CE0569", "#FF5800"), OtherLine: C("#B2B2B2"));
 
     private static readonly Palette AvanadeDark = new(
         true, "avanade",
@@ -130,5 +143,5 @@ internal sealed record Palette(
         TypeShades: Cs("#FF9A63", "#4C2A1A", "#FFC2A1", "#FF5800"),
         AccentFill: C("#FF9A63"), AccentText: C("#FFC2A1"), TextOnAccent: C("#000000"),
         Aurora: Cs("#CE0569", "#FF5800"),
-        OverPaceTint: C("#26E0A526"), FarOverPaceTint: C("#38E34948"));
+        OverPaceTint: C("#26E0A526"), FarOverPaceTint: C("#38E34948"), OtherLine: C("#666666"));
 }
