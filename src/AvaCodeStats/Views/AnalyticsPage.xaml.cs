@@ -161,6 +161,11 @@ public partial class AnalyticsPage : UserControl, IPage
         }
         Chart.Model = m;
     }
+
+    /// <summary>A model's name, with its tool's when another tool used the same model.</summary>
+    private static string ModelName(TokenReport rep, GroupTotals m) =>
+        rep.ByModel.Count(x => x.Key == m.Key) > 1 ? $"{m.Key} · {ProviderFactory.DisplayName(m.ProviderId)}" : m.Key;
+
     private void FillRows()
     {
         if (_report is not { } rep) return;
@@ -170,7 +175,8 @@ public partial class AnalyticsPage : UserControl, IPage
         NameHeader.Text = byModel ? "Model" : "Day";
 
         IEnumerable<(string name, string provider, TokenTotals t)> source = byModel
-            ? rep.ByModel.OrderByDescending(m => Value(m.Totals)).ThenByDescending(m => m.Totals.Total).Select(m => (m.Key, m.ProviderId, m.Totals))
+            ? rep.ByModel.OrderByDescending(m => Value(m.Totals)).ThenByDescending(m => m.Totals.Total)
+                .Select(m => (ModelName(rep, m), m.ProviderId, m.Totals))
             : rep.Buckets.GroupBy(b => b.StartUtc.LocalDateTime.Date)
                 .Select(d => (d.Key.ToString("ddd d MMM"), "", d.SelectMany(b => b.ByProvider.Values)
                     .Aggregate(TokenTotals.Zero, (a, b) => new TokenTotals(a.Input + b.Input, a.CacheRead + b.CacheRead, a.CacheWrite + b.CacheWrite, a.Output + b.Output, a.Cost + b.Cost))))

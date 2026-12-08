@@ -36,7 +36,8 @@ public sealed class TokenReport
         var standard = CostParts.Zero;
         var fast = CostParts.Zero;
         var byProvider = new Dictionary<string, (TokenTotals t, HashSet<string> s)>();
-        var byModel = new Dictionary<string, (string provider, TokenTotals t, HashSet<string> s)>();
+        // Per tool and model: the same model used from two tools (Codex and Copilot) is two rows.
+        var byModel = new Dictionary<(string Provider, string Model), (TokenTotals t, HashSet<string> s)>();
         var buckets = new SortedDictionary<DateTimeOffset, Dictionary<string, TokenTotals>>();
         var unpriced = new SortedSet<string>();
 
@@ -54,9 +55,9 @@ public sealed class TokenReport
             p.Item2.Add(e.SessionId);
             byProvider[e.ProviderId] = (p.Item1.Add(e, c), p.Item2);
 
-            var m = byModel.TryGetValue(e.Model, out var mv) ? mv : (e.ProviderId, TokenTotals.Zero, new HashSet<string>());
-            m.Item3.Add(e.SessionId);
-            byModel[e.Model] = (m.Item1, m.Item2.Add(e, c), m.Item3);
+            var m = byModel.TryGetValue((e.ProviderId, e.Model), out var mv) ? mv : (TokenTotals.Zero, new HashSet<string>());
+            m.Item2.Add(e.SessionId);
+            byModel[(e.ProviderId, e.Model)] = (m.Item1.Add(e, c), m.Item2);
 
             var key = AlignLocal(e.TimestampUtc, bucket, zone);
             if (!buckets.TryGetValue(key, out var slot)) buckets[key] = slot = [];
@@ -69,7 +70,7 @@ public sealed class TokenReport
             Sessions = events.Select(e => (e.Source, e.SessionId)).Distinct().Count(),
             ByProvider = byProvider.Select(kv => new GroupTotals(kv.Key, kv.Key, kv.Value.s.Count, kv.Value.t))
                 .OrderByDescending(g => g.Totals.Cost.Total).ThenByDescending(g => g.Totals.Total).ToList(),
-            ByModel = byModel.Select(kv => new GroupTotals(kv.Key, kv.Value.provider, kv.Value.s.Count, kv.Value.t))
+            ByModel = byModel.Select(kv => new GroupTotals(kv.Key.Model, kv.Key.Provider, kv.Value.s.Count, kv.Value.t))
                 .OrderByDescending(g => g.Totals.Cost.Total).ThenByDescending(g => g.Totals.Total).ToList(),
             Buckets = buckets.Select(kv => new Bucket(kv.Key, kv.Value)).ToList(),
             StandardSpeed = standard,

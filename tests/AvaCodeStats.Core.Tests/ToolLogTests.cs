@@ -156,4 +156,19 @@ public class ToolLogTests
         Assert.Equal(2_000_000, r.Buckets[1].ByProvider["claude-code"].Output);
         Assert.Equal(500, r.Buckets[2].ByProvider["codex"].Output);
     }
+
+    [Fact]
+    public void The_same_model_from_two_tools_is_two_rows()
+    {
+        var day = new DateTimeOffset(2026, 12, 8, 3, 0, 0, TimeSpan.Zero);
+        TokenEvent E(string source, string session) => new(source, Guid.NewGuid().ToString(), day, session, "gpt-6.2-astra", 0, 0, 0, 0, 1000);
+
+        var r = TokenReport.Build([E("codex:default", "s1"), E("github-copilot:me", "s2"), E("github-copilot:me", "s3")],
+            new PriceTable(), day.AddDays(-1), day.AddDays(1), TimeSpan.FromDays(1), TimeZoneInfo.Utc);
+
+        Assert.Equal(2, r.ByModel.Count);
+        Assert.All(r.ByModel, m => Assert.Equal("gpt-6.2-astra", m.Key));
+        Assert.Equal(["codex", "github-copilot"], r.ByModel.Select(m => m.ProviderId).Order());
+        Assert.Equal(2, r.ByModel.Single(m => m.ProviderId == "github-copilot").Sessions);
+    }
 }
