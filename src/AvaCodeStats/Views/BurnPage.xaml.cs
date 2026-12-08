@@ -289,7 +289,9 @@ public partial class BurnPage : UserControl, IPage
         {
             XKind = hourly || to - start < TimeSpan.FromDays(2) ? XAxisKind.Hours : XAxisKind.Days,
             XMin = start.LocalDateTime.ToOADate(), XMax = to.LocalDateTime.ToOADate(),
-            YMin = _pace ? -100 : null, YMax = _pace ? 100 : 105,
+            // The whole quota (or +100% over pace) is the top, in quarters. A reading past it (Copilot overage) is
+            // drawn on the top edge; the tooltip still shows its value.
+            YMin = _pace ? -100 : null, YMax = 100, YSteps = 4,
             FormatY = _pace ? v => Fmt.Signed(v / 100) : v => $"{v:0}%",
             FormatValue = _pace ? v => v >= 0 ? $"{v:0.#}% over pace" : $"{-v:0.#}% under pace" : v => $"{v:0.#}% used",
             EmptyText = "No readings in this range yet.",

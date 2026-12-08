@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using AvaCodeStats.Core;
 using AvaCodeStats.Theming;
 
 namespace AvaCodeStats.Controls;
@@ -44,9 +45,12 @@ internal sealed class ChartModel
     public double XMax { get; init; }
     public string[]? Categories { get; init; }
     public double? NowX { get; init; }
+    /// <summary>Top of the Y axis, rounded up to a whole step; null = a little above the data. Values above it are drawn on the top edge.</summary>
     public double? YMax { get; init; }
     /// <summary>Bottom of the Y axis for values that go negative (line series only); null = 0.</summary>
     public double? YMin { get; init; }
+    /// <summary>About how many gridline steps from 0 to the top; null = 5, or 4 with <see cref="YMin"/>.</summary>
+    public int? YSteps { get; init; }
     /// <summary>Bar width in X units (e.g. 0.7 of a day).</summary>
     public double BarWidth { get; init; } = 0.7;
     public Func<double, string> FormatY { get; init; } = v => v.ToString("N0", CultureInfo.CurrentCulture);
@@ -63,7 +67,7 @@ internal sealed class ChartView : FrameworkElement
     private ChartModel? _model;
     private Point? _mouse;
     private Rect _plot;
-    private double _yMin;
+    private ChartAxis _axis;
 
     private const double LegendHeight = 30;
     private const double AxisFont = 12;
@@ -95,18 +99,9 @@ internal sealed class ChartView : FrameworkElement
 
     // ---------- scales ----------
 
-    private static (double max, double step) NiceScale(double max, int targetTicks = 5)
-    {
-        if (max <= 0 || double.IsNaN(max)) max = 1;
-        var raw = max / targetTicks;
-        var mag = Math.Pow(10, Math.Floor(Math.Log10(raw)));
-        var step = new[] { 1, 2, 2.5, 5, 10 }.Select(m => m * mag).First(s => s >= raw);
-        return (Math.Ceiling(max / step - 1e-9) * step, step);
-    }
-
     private double Px(double x, ChartModel m) => _plot.Left + (x - m.XMin) / Math.Max(1e-9, m.XMax - m.XMin) * _plot.Width;
 
-    private double Py(double y, double yMax) => _plot.Bottom - Math.Clamp((y - _yMin) / Math.Max(1e-9, yMax - _yMin), -0.05, 1.05) * _plot.Height;
+    private double Py(double y) => _plot.Bottom - _axis.Position(y) * _plot.Height;
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -118,9 +113,8 @@ internal sealed class ChartView : FrameworkElement
         // Y scale
         var dataMax = m.Series.SelectMany(s => s.Y).DefaultIfEmpty(0).Max();
         var lineMax = m.Lines.Select(l => l.Y).DefaultIfEmpty(0).Max();
-        var (yMax, yStep) = NiceScale(m.YMax ?? Math.Max(dataMax, lineMax) * 1.08, m.YMin is null ? 5 : 4);
-        _yMin = m.YMin is { } lo ? Math.Floor(lo / yStep + 1e-9) * yStep : 0;
-        var yLabels = Enumerable.Range(0, (int)Math.Round((yMax - _yMin) / yStep) + 1).Select(i => _yMin + i * yStep).ToList();
+        _axis = ChartAxis.Fit(m.YMax ?? Math.Max(dataMax, lineMax) * 1.08, m.YMin, m.YSteps ?? (m.YMin is null ? 5 : 4));
+        var yLabels = _axis.Ticks;
         var labelWidth = yLabels.Max(v => Text(m.FormatY(v), AxisFont, p.TextSecondary).Width);
 
         // The legend wraps onto more rows when the series don't fit on one.
@@ -135,7 +129,7 @@ internal sealed class ChartView : FrameworkElement
         var grid = new Pen(ThemeService.Brush(p.Grid), 1);
         foreach (var v in yLabels)
         {
-            var y = Math.Round(Py(v, yMax)) + 0.5;
+            var y = Math.Round(Py(v)) + 0.5;
             dc.DrawLine(v == 0 ? new Pen(ThemeService.Brush(p.TextSecondary, 90), 1) : grid, new Point(_plot.Left, y), new Point(_plot.Right, y));
             var t = Text(m.FormatY(v), AxisFont, p.TextSecondary);
             dc.DrawText(t, new Point(_plot.Left - 10 - t.Width, y - t.Height / 2));
@@ -144,12 +138,12 @@ internal sealed class ChartView : FrameworkElement
         DrawXAxis(dc, m, p);
 
         dc.PushClip(new RectangleGeometry(new Rect(_plot.Left, _plot.Top - 6, _plot.Width, _plot.Height + 6)));
-        foreach (var s in m.Series.Where(s => s.Kind == SeriesKind.Bars)) DrawBars(dc, m, s, yMax);
-        foreach (var s in m.Series.Where(s => s.Kind == SeriesKind.Area)) DrawLine(dc, m, s, yMax, fill: true);
-        foreach (var s in m.Series.Where(s => s.Kind == SeriesKind.Line)) DrawLine(dc, m, s, yMax, fill: false);
+        foreach (var s in m.Series.Where(s => s.Kind == SeriesKind.Bars)) DrawBars(dc, m, s);
+        foreach (var s in m.Series.Where(s => s.Kind == SeriesKind.Area)) DrawLine(dc, m, s, fill: true);
+        foreach (var s in m.Series.Where(s => s.Kind == SeriesKind.Line)) DrawLine(dc, m, s, fill: false);
         dc.Pop();
 
-        DrawReferenceLines(dc, m, p, yMax);
+        DrawReferenceLines(dc, m, p);
 
         if (m.NowX is { } now && now >= m.XMin && now <= m.XMax)
         {
@@ -166,7 +160,7 @@ internal sealed class ChartView : FrameworkElement
             dc.DrawText(t, new Point(_plot.Left + (_plot.Width - t.Width) / 2, _plot.Top + (_plot.Height - t.Height) / 2));
         }
 
-        DrawHover(dc, m, p, yMax);
+        DrawHover(dc, m, p);
     }
 
     private const double LegendRow = 22;
@@ -242,7 +236,7 @@ internal sealed class ChartView : FrameworkElement
         }
     }
 
-    private void DrawBars(DrawingContext dc, ChartModel m, ChartSeries s, double yMax)
+    private void DrawBars(DrawingContext dc, ChartModel m, ChartSeries s)
     {
         var p = ThemeService.Current;
         var unit = _plot.Width / Math.Max(1e-9, m.XMax - m.XMin);
@@ -250,7 +244,7 @@ internal sealed class ChartView : FrameworkElement
         for (var i = 0; i < s.X.Length; i++)
         {
             var x = Px(s.X[i], m);
-            var top = Py(s.Y[i], yMax);
+            var top = Py(s.Y[i]);
             var h = _plot.Bottom - top;
             var color = s.BarColors?[i] ?? s.Color;
             if (h >= 0.5)
@@ -277,10 +271,10 @@ internal sealed class ChartView : FrameworkElement
         }
     }
 
-    private void DrawLine(DrawingContext dc, ChartModel m, ChartSeries s, double yMax, bool fill)
+    private void DrawLine(DrawingContext dc, ChartModel m, ChartSeries s, bool fill)
     {
         if (s.X.Length < 2) return;
-        var pts = s.X.Select((x, i) => new Point(Px(x, m), Py(s.Y[i], yMax))).ToArray();
+        var pts = s.X.Select((x, i) => new Point(Px(x, m), Py(s.Y[i]))).ToArray();
         var line = new StreamGeometry();
         using (var c = line.Open())
         {
@@ -337,13 +331,13 @@ internal sealed class ChartView : FrameworkElement
         }
     }
 
-    private void DrawReferenceLines(DrawingContext dc, ChartModel m, Palette p, double yMax)
+    private void DrawReferenceLines(DrawingContext dc, ChartModel m, Palette p)
     {
         var usedLabelYs = new List<double>();
         foreach (var l in m.Lines)
         {
-            if (l.Y < _yMin || l.Y > yMax * 1.02) continue;
-            var y = Math.Round(Py(l.Y, yMax)) + 0.5;
+            if (l.Y < _axis.Min || l.Y > _axis.Max * 1.02) continue;
+            var y = Math.Round(Py(l.Y)) + 0.5;
             dc.DrawLine(new Pen(ThemeService.Brush(l.Color), 1.5) { DashStyle = l.Dashed ? new DashStyle([4, 3], 0) : null },
                 new Point(_plot.Left, y), new Point(_plot.Right, y));
             var t = Text(l.Label, 11.5, l.Color, bold: true);
@@ -356,7 +350,7 @@ internal sealed class ChartView : FrameworkElement
         }
     }
 
-    private void DrawHover(DrawingContext dc, ChartModel m, Palette p, double yMax)
+    private void DrawHover(DrawingContext dc, ChartModel m, Palette p)
     {
         if (_mouse is not { } mouse || !_plot.Contains(mouse)) return;
         var hoverSeries = m.Series.Where(s => s.InTooltip && s.X.Length > 0).ToList();
@@ -380,7 +374,7 @@ internal sealed class ChartView : FrameworkElement
             rows.Add((s.Name, m.FormatValue(s.Y[i]), s.BarColors?[i] ?? s.Color));
             if (s.Kind != SeriesKind.Bars)
                 dc.DrawEllipse(ThemeService.Brush(s.Color), new Pen(ThemeService.Brush(p.IsDark ? Colors.Black : Colors.White), 2),
-                    new Point(Px(s.X[i], m), Py(s.Y[i], yMax)), 4.5, 4.5);
+                    new Point(Px(s.X[i], m), Py(s.Y[i])), 4.5, 4.5);
         }
         if (rows.Count == 0) return;
 
