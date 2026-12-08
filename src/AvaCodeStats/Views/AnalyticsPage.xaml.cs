@@ -27,7 +27,7 @@ public partial class AnalyticsPage : UserControl, IPage
         InitializeComponent();
         Range30.IsChecked = true;
         Intro.Text = IsCost
-            ? "Claude Code, Codex and GitHub Copilot, read from their local session logs. Cost is an API list-price estimate of the same usage."
+            ? "Claude Code, Codex and GitHub Copilot, read from their local session logs.\nCost is an API list-price estimate of the same usage."
             : "Claude Code, Codex and GitHub Copilot, read from their local session logs.";
         if (!IsCost)
         {
@@ -84,7 +84,8 @@ public partial class AnalyticsPage : UserControl, IPage
     private sealed record Stat(string Label, string Value);
     private sealed record LegendEntry(string Label, string Value, Brush Swatch);
 
-    private sealed record Row(int Rank, string Name, string Cost, string Share, string Tokens, Brush Dot, Visibility DotVisibility, Brush Bar, double ShareValue)
+    /// <param name="Tool">" · Tool" after a model that another tool used too, shown in secondary text; else empty.</param>
+    private sealed record Row(int Rank, string Name, string Tool, string Cost, string Share, string Tokens, Brush Dot, Visibility DotVisibility, Brush Bar, double ShareValue)
     {
         public GridLength ShareLength => new(Math.Max(0.002, ShareValue), GridUnitType.Star);
         public GridLength RestLength => new(Math.Max(0, 1 - ShareValue), GridUnitType.Star);
@@ -163,13 +164,13 @@ public partial class AnalyticsPage : UserControl, IPage
     }
 
     /// <summary>
-    /// A model's name, with its tool's when another tool used the same model. Tools write versions with dots or
-    /// dashes ("claude-opus-5.5", "claude-opus-5-5"), so those count as the same.
+    /// " · Tool" when another tool used the same model, else empty. Tools write versions with dots or dashes
+    /// ("claude-opus-5.5", "claude-opus-5-5"), so those count as the same.
     /// </summary>
-    private static string ModelName(TokenReport rep, GroupTotals m) =>
+    private static string ToolSuffix(TokenReport rep, GroupTotals m) =>
         rep.ByModel.Count(x => string.Equals(x.Key.Replace('.', '-'), m.Key.Replace('.', '-'), StringComparison.OrdinalIgnoreCase)) > 1
-            ? $"{m.Key} · {ProviderFactory.DisplayName(m.ProviderId)}"
-            : m.Key;
+            ? $" · {ProviderFactory.DisplayName(m.ProviderId)}"
+            : "";
 
     private void FillRows()
     {
@@ -179,13 +180,13 @@ public partial class AnalyticsPage : UserControl, IPage
         var byModel = ByModel.IsChecked == true;
         NameHeader.Text = byModel ? "Model" : "Day";
 
-        IEnumerable<(string name, string provider, TokenTotals t)> source = byModel
+        IEnumerable<(string name, string tool, string provider, TokenTotals t)> source = byModel
             ? rep.ByModel.OrderByDescending(m => Value(m.Totals)).ThenByDescending(m => m.Totals.Total)
-                .Select(m => (ModelName(rep, m), m.ProviderId, m.Totals))
+                .Select(m => (m.Key, ToolSuffix(rep, m), m.ProviderId, m.Totals))
             : rep.Buckets.GroupBy(b => b.StartUtc.LocalDateTime.Date)
-                .Select(d => (d.Key.ToString("ddd d MMM"), "", d.SelectMany(b => b.ByProvider.Values)
+                .Select(d => (d.Key.ToString("ddd d MMM"), "", "", d.SelectMany(b => b.ByProvider.Values)
                     .Aggregate(TokenTotals.Zero, (a, b) => new TokenTotals(a.Input + b.Input, a.CacheRead + b.CacheRead, a.CacheWrite + b.CacheWrite, a.Output + b.Output, a.Cost + b.Cost))))
-                .Where(x => x.Item3.Total > 0)
+                .Where(x => x.Item4.Total > 0)
                 .Reverse();
 
         Rows.ItemsSource = source.Select((x, i) =>
@@ -193,7 +194,7 @@ public partial class AnalyticsPage : UserControl, IPage
             var color = x.provider.Length > 0 ? p.ForProvider(x.provider) : p.Series[0];
             var share = Value(x.t) / total;
             var priced = x.t.Cost.Priced || x.t.Cost.Total > 0;
-            return new Row(i + 1, x.name, priced ? Fmt.Money(x.t.Cost.Total) : "–", $"{share:P1}", Fmt.Tokens(x.t.Total),
+            return new Row(i + 1, x.name, x.tool, priced ? Fmt.Money(x.t.Cost.Total) : "–", $"{share:P1}", Fmt.Tokens(x.t.Total),
                 ThemeService.Brush(color), x.provider.Length > 0 ? Visibility.Visible : Visibility.Collapsed,
                 ThemeService.Brush(color, 200), share);
         }).ToList();
