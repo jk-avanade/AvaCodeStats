@@ -91,12 +91,14 @@ internal sealed class AppHost : IDisposable
             Settings.Save();
         }
 
-        Settings.CopilotSignedIn ??= CopilotLogs.SignedInLogin(CopilotLogs.DefaultHome);
-        var copilotLogsAccount = CopilotLogs.Account(Settings, Settings.CopilotSignedIn);
+        // Looked up again on every apply, so a Copilot app that switched accounts is followed (the last known login stays
+        // when the lookup fails).
+        Settings.CopilotSignedIn = await Task.Run(() => CopilotLogs.SignedInLogin(CopilotLogs.DefaultHome)) ?? Settings.CopilotSignedIn;
+        var copilotLogsReader = CopilotLogs.Reader(Settings, Settings.CopilotSignedIn);
         var providers = new List<Core.Providers.IUsageProvider>();
         foreach (var s in Settings.Subscriptions.Where(s => s.Enabled))
         {
-            try { providers.Add(ProviderFactory.Create(s, Collector.Tokens, Settings.CodexLiveUsage, copilotLogsAccount)); }
+            try { providers.Add(ProviderFactory.Create(s, Collector.Tokens, Settings.CodexLiveUsage, copilotLogsReader)); }
             catch (NotSupportedException) { /* unknown provider in settings: skip */ }
         }
         Collector.Providers = providers;

@@ -32,6 +32,14 @@ public static class CopilotLogs
         return Match(settings.CopilotLogsAccount) ?? Match(signedIn) ?? (logins.Count == 1 ? logins[0] : null);
     }
 
+    /// <summary>
+    /// The Copilot subscription whose polls read the logs: the one they count under, else the first, so the history is
+    /// already in the store when the account is set later.
+    /// </summary>
+    public static string? Reader(AppSettings settings, string? signedIn) =>
+        Account(settings, signedIn)
+        ?? settings.Subscriptions.FirstOrDefault(s => s.Enabled && s.Provider == CopilotQuotaParser.ProviderId)?.Account;
+
     /// <summary>The GitHub login the Copilot app on this PC is signed in with (its default account), or null.</summary>
     public static string? SignedInLogin(string home)
     {
@@ -42,7 +50,7 @@ public static class CopilotLogs
             // Read-only and unpooled, so the Copilot app's database is never held open. Only the login is read.
             using var c = new SqliteConnection(new SqliteConnectionStringBuilder
             {
-                DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false,
+                DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 2,
             }.ToString());
             c.Open();
             using var cmd = c.CreateCommand();
@@ -62,13 +70,22 @@ public static class CopilotLogs
     /// <summary>Copies new usage records from every session log into the store (each file is read from where the last scan stopped).</summary>
     public static void Scan(string home, TokenStore tokens)
     {
-        var root = Path.Combine(home, "session-state");
-        if (!Directory.Exists(root)) return;
-        foreach (var file in Directory.EnumerateFiles(root, "events.jsonl", SearchOption.AllDirectories))
+        string[] sessions;
+        try
         {
+            var root = Path.Combine(home, "session-state");
+            if (!Directory.Exists(root)) return;
+            sessions = Directory.GetDirectories(root);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+
+        foreach (var folder in sessions)
+        {
+            var file = Path.Combine(folder, "events.jsonl");
             try
             {
-                var session = Path.GetFileName(Path.GetDirectoryName(file)) ?? "";
+                if (!File.Exists(file)) continue; // a session that was never prompted
+                var session = Path.GetFileName(folder);
                 tokens.ScanAppended(file, (lines, context) =>
                 {
                     tokens.Upsert(ParseLines(lines, session));
@@ -80,7 +97,7 @@ public static class CopilotLogs
     }
 
     /// <summary>
-    /// Token events in log lines: one per model call (keyed by its usage id) and one per compaction. The logs count
+    /// Token events in log lines: one per model call (keyed by its usage id) and one per compaction call. The logs count
     /// cached input and cache writes inside the input, so they are taken out of it.
     /// </summary>
     public static List<TokenEvent> ParseLines(IEnumerable<string> lines, string session)
@@ -95,7 +112,8 @@ public static class CopilotLogs
             {
                 using var doc = JsonDocument.Parse(line);
                 var r = doc.RootElement;
-                if (!r.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object
+                if (r.ValueKind != JsonValueKind.Object
+                    || !r.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object
                     || !JsonHelpers.TryDate(r, "timestamp", out var ts)) continue;
 
                 JsonElement usage;
@@ -117,10 +135,20 @@ public static class CopilotLogs
                 if (id is null || input + output == 0) continue; // a failed compaction has no counts
                 var read = JsonHelpers.Long(usage, "cacheReadTokens");
                 var write = JsonHelpers.Long(usage, "cacheWriteTokens");
-                events.Add(new TokenEvent(Source, id, ts, session, JsonHelpers.Str(usage, "model") ?? "unknown",
-                    Math.Max(0, input - read - write), read, write, 0, output));
+                var uncached = Math.Max(0, input - read - write);
+                var model = JsonHelpers.Str(usage, "model") ?? "unknown";
+
+                // A compaction can take several calls (requestCount) and logs their sum: split it evenly, so each
+                // call is priced at its own size (long-context rates apply per call).
+                var calls = (int)Math.Clamp(JsonHelpers.Long(usage, "requestCount"), 1, 100);
+                for (var i = 0; i < calls; i++)
+                {
+                    long Part(long total) => total / calls + (i < total % calls ? 1 : 0);
+                    events.Add(new TokenEvent(Source, calls == 1 ? id : $"{id}:{i + 1}", ts, session, model,
+                        Part(uncached), Part(read), Part(write), 0, Part(output)));
+                }
             }
-            catch (JsonException) { }
+            catch (Exception e) when (e is JsonException or InvalidOperationException) { }
         }
         return events;
     }

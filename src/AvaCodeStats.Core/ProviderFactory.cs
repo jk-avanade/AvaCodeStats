@@ -28,13 +28,13 @@ public static class ProviderFactory
 
     public static string DisplayName(string providerId) => DisplayNames.GetValueOrDefault(providerId, providerId);
 
-    /// <param name="copilotLogsAccount">The Copilot subscription that reads the Copilot logs on this PC (see <see cref="CopilotLogs.Account"/>).</param>
-    public static IUsageProvider Create(SubscriptionConfig config, TokenStore tokens, bool codexLive = true, string? copilotLogsAccount = null) => config.Provider switch
+    /// <param name="copilotLogsReader">The Copilot subscription whose polls read the Copilot logs on this PC (see <see cref="CopilotLogs.Reader"/>).</param>
+    public static IUsageProvider Create(SubscriptionConfig config, TokenStore tokens, bool codexLive = true, string? copilotLogsReader = null) => config.Provider switch
     {
         CopilotQuotaParser.ProviderId => new GitHubCopilotProvider(config.Account, TokenSource(config), Http)
         {
             IncludeUnlimited = config.IncludeUnlimited,
-            ScanLogs = string.Equals(config.Account, copilotLogsAccount, StringComparison.OrdinalIgnoreCase)
+            ScanLogs = string.Equals(config.Account, copilotLogsReader, StringComparison.OrdinalIgnoreCase)
                 ? () => CopilotLogs.Scan(Home(config, CopilotLogs.DefaultHome), tokens)
                 : null,
         },

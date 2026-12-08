@@ -41,6 +41,34 @@ public class CopilotLogTests
         Assert.Equal(40_000, compaction.CacheRead);
     }
 
+    [Fact]
+    public void A_line_that_is_not_an_object_is_skipped_and_the_next_one_still_read()
+    {
+        string[] lines =
+        [
+            """["session.usage_record"]""",
+            """{"type":"session.usage_record","data":{"usage":{"accounting":{"usageId":"use-2"},"model":"gpt-6.2-astra","inputTokens":10,"outputTokens":5}},"id":"evt-5","timestamp":"2026-12-08T03:00:00Z"}""",
+        ];
+
+        Assert.Equal("use-2", Assert.Single(CopilotLogs.ParseLines(lines, "s")).EventId);
+    }
+
+    [Fact]
+    public void A_compaction_of_several_calls_is_split_evenly_so_each_call_is_priced_on_its_own()
+    {
+        string[] lines =
+        [
+            """{"type":"session.compaction_complete","data":{"compactionTokensUsed":{"model":"gpt-6.2-sol","inputTokens":300001,"outputTokens":3,"cacheReadTokens":200000,"cacheWriteTokens":0,"requestCount":2}},"id":"evt-6","timestamp":"2026-12-08T04:00:00Z"}""",
+        ];
+
+        var calls = CopilotLogs.ParseLines(lines, "s");
+
+        Assert.Equal(["evt-6:1", "evt-6:2"], calls.Select(c => c.EventId));
+        Assert.Equal(300_001, calls.Sum(c => c.Input + c.CacheRead));
+        Assert.Equal(3, calls.Sum(c => c.Output));
+        Assert.All(calls, c => Assert.Equal(10, new PriceTable().Cost(c with { Output = 1_000_000 }).Output, 9)); // 150K each: no long-context rate
+    }
+
     private static AppSettings Settings(string? logsAccount = null, bool personalEnabled = true) => new()
     {
         CopilotLogsAccount = logsAccount,
@@ -62,6 +90,13 @@ public class CopilotLogTests
         Assert.Null(CopilotLogs.Account(Settings(), signedIn: null)); // two subscriptions, no way to tell
         Assert.Equal("jk-avanade", CopilotLogs.Account(Settings(personalEnabled: false), signedIn: null));
         Assert.Equal("jk-avanade", CopilotLogs.Account(Settings(personalEnabled: false), signedIn: "jernejk")); // switched off
+    }
+
+    [Fact]
+    public void The_logs_are_read_even_before_their_account_is_known()
+    {
+        Assert.Equal("jernejk", CopilotLogs.Reader(Settings(), signedIn: "jernejk"));
+        Assert.Equal("jk-avanade", CopilotLogs.Reader(Settings(), signedIn: null)); // the first Copilot subscription
     }
 
     [Fact]
