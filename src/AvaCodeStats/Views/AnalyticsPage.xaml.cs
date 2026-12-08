@@ -162,9 +162,14 @@ public partial class AnalyticsPage : UserControl, IPage
         Chart.Model = m;
     }
 
-    /// <summary>A model's name, with its tool's when another tool used the same model.</summary>
+    /// <summary>
+    /// A model's name, with its tool's when another tool used the same model. Tools write versions with dots or
+    /// dashes ("claude-opus-5.5", "claude-opus-5-5"), so those count as the same.
+    /// </summary>
     private static string ModelName(TokenReport rep, GroupTotals m) =>
-        rep.ByModel.Count(x => x.Key == m.Key) > 1 ? $"{m.Key} · {ProviderFactory.DisplayName(m.ProviderId)}" : m.Key;
+        rep.ByModel.Count(x => string.Equals(x.Key.Replace('.', '-'), m.Key.Replace('.', '-'), StringComparison.OrdinalIgnoreCase)) > 1
+            ? $"{m.Key} · {ProviderFactory.DisplayName(m.ProviderId)}"
+            : m.Key;
 
     private void FillRows()
     {
