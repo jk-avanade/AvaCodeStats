@@ -9,14 +9,16 @@ public readonly record struct ChartAxis(double Min, double Max, double Step)
     /// The axis for values from <paramref name="bottom"/> (0 when null) up to <paramref name="top"/>. The step is 1, 2,
     /// 2.5 or 5 times a power of ten, so that about <paramref name="steps"/> of them reach the top. The top rounds up
     /// and the bottom rounds down to a whole step, so a top that already is one (such as 100%) stays the top.
+    /// Nothing to show (a top of 0 or less, too small to step through, or not a number) gives an axis from 0 to 1.
     /// </summary>
     public static ChartAxis Fit(double top, double? bottom = null, int steps = 5)
     {
-        if (top <= 0 || double.IsNaN(top)) top = 1;
-        var raw = top / steps;
+        if (!double.IsFinite(top) || top <= 1e-9) top = 1;
+        top = Math.Min(top, 1e300);
+        var raw = top / Math.Max(1, steps);
         var magnitude = Math.Pow(10, Math.Floor(Math.Log10(raw)));
         var step = Multiples.Select(m => m * magnitude).First(s => s >= raw);
-        var min = bottom is { } b ? Math.Floor(b / step + 1e-9) * step : 0;
+        var min = bottom is { } b && double.IsFinite(b) && b < top ? Math.Floor(b / step + 1e-9) * step : 0;
         return new(min, Math.Ceiling(top / step - 1e-9) * step, step);
     }
 
@@ -26,11 +28,16 @@ public readonly record struct ChartAxis(double Min, double Max, double Step)
         get
         {
             var ticks = new List<double>();
-            for (var i = 0; i <= (int)Math.Round((Max - Min) / Step); i++) ticks.Add(Min + i * Step);
+            var count = Step > 0 ? Math.Min(1000, Math.Round((Max - Min) / Step)) : 0;
+            for (var i = 0; i <= count; i++) ticks.Add(Min + i * Step);
             return ticks;
         }
     }
 
-    /// <summary>Where a value sits, from 0 (the bottom) to 1 (the top). A value beyond the axis sits on its edge.</summary>
-    public double Position(double value) => Math.Clamp((value - Min) / Math.Max(1e-9, Max - Min), 0, 1);
+    /// <summary>Where a value sits, from 0 (the bottom) to 1 (the top). A value beyond the axis sits on its edge; not a number sits at the bottom.</summary>
+    public double Position(double value)
+    {
+        var at = Max > Min ? (value - Min) / (Max - Min) : 0;
+        return double.IsNaN(at) ? 0 : Math.Clamp(at, 0, 1);
+    }
 }
