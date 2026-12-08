@@ -70,7 +70,7 @@ Most settings are in the dashboard's **Settings** page. Everything is also in `s
   ],
   "trayKeys": { "work": "github-copilot:jk-avanade:chat" },   // or pick from the tray menu
   "pricing": [                                              // USD per million tokens; longest prefix wins
-    { "model": "gpt-6", "input": 0, "output": 0, "cacheRead": 0 }
+    { "model": "grok-4.7", "input": 2, "output": 6, "cacheRead": 0.5 }
   ],
   "onPaceDays": 0.5,     // within ±0.5 days of allowance = on pace
   "farOverDays": 2.0,    // more than 2 days of allowance over = red + notification
@@ -78,7 +78,7 @@ Most settings are in the dashboard's **Settings** page. Everything is also in `s
 }
 ```
 
-Claude model prices are built in. Other vendors' models have no default price, so add them under `pricing` to include Codex in the cost view.
+Claude, OpenAI GPT-6 and Google Gemini 4 list prices are built in, including GPT-6's long-context rate (2× input and 1.5× output for a call over 272K input tokens). Add other models, or replace these prices, under `pricing`; versions match with dots or dashes (`claude-opus-5.5` is `claude-opus-5-5`).
 
 Pace is measured in **days of allowance**: one day of allowance is the quota divided by the days in the period. "4.6 days over pace" means you have used what an even pace would only reach 4.6 days from now.
 

@@ -13,6 +13,16 @@ public sealed class ModelPrice
     /// <summary>Price multiplier when the call ran in fast mode.</summary>
     public double FastMultiplier { get; set; } = 2;
 
+    /// <summary>
+    /// Input tokens (cached and cache writes included) above which the whole call is billed at long-context rates,
+    /// such as GPT-6's 272K; null = no long-context rate.
+    /// </summary>
+    public long? LongContextAbove { get; set; }
+    /// <summary>Long-context multiplier of the input, cache read and cache write prices.</summary>
+    public double LongContextInputMultiplier { get; set; } = 2;
+    /// <summary>Long-context multiplier of the output price.</summary>
+    public double LongContextOutputMultiplier { get; set; } = 1.5;
+
     public double Write5m => CacheWrite5m ?? Input * 1.25;
     public double Write1h => CacheWrite1h ?? Input * 2;
 }
@@ -30,9 +40,9 @@ public sealed record CostParts(double Input, double CacheRead, double CacheWrite
 }
 
 /// <summary>
-/// API list prices used to put a dollar figure on subscription usage ("API estimate").
-/// Claude prices are Anthropic first-party list prices (Nov 2026). Other vendors' models have no
-/// default price: add them under "pricing" in settings.json.
+/// API list prices used to put a dollar figure on subscription usage ("API estimate"). Built in: Anthropic's Claude
+/// (Nov 2026), OpenAI's GPT-6 and Google's Gemini 4 (Dec 2026) list prices. Add other models, or replace these,
+/// under "pricing" in settings.json.
 /// </summary>
 public sealed class PriceTable
 {
@@ -48,6 +58,19 @@ public sealed class PriceTable
         P("claude-sonnet-5-5", 2, 10, 0.10), P("claude-sonnet-5", 2, 10, 0.20),
         P("claude-sonnet-4", 3, 15, 0.30),
         P("claude-haiku-5-5", 0.10, 0.50, 0.01), P("claude-haiku-4-5", 1, 5, 0.10),
+
+        // OpenAI, standard tier (developers.openai.com/api/docs/pricing). Cache writes cost 1.25× input; a call over
+        // 272K input tokens costs 2× the input and cache prices and 1.5× the output price.
+        Gpt("gpt-6.2-astra", 8, 40, 0.40), Gpt("gpt-6.2-sol", 2, 10, 0.10),
+        Gpt("gpt-6.1-sol", 2, 10, 0.10), Gpt("gpt-6.1-terra", 1, 5, 0.05),
+        Gpt("gpt-6-astra", 10, 50, 1.00), Gpt("gpt-6-sol", 2, 10, 0.20), Gpt("gpt-6-luna", 0.10, 0.50, 0.01),
+
+        // Google, standard tier (aistudio.google.com/docs/pricing). Caching is implicit, with no write fee.
+        NoWriteFee("gemini-4-carbon", 4, 20, 0.20), NoWriteFee("gemini-4-neon", 3, 15, 0.15),
+        NoWriteFee("gemini-4-hydrogen", 1.50, 7.50, 0.075),
+
+        // Microsoft's coding model in GitHub Copilot, at the price Copilot logs with each call.
+        NoWriteFee("mai-code-2-flash", 0.10, 0.50, 0.01),
     ];
 
     private readonly List<ModelPrice> _prices;
@@ -58,28 +81,47 @@ public sealed class PriceTable
         _prices = (overrides ?? []).Concat(Defaults).ToList();
     }
 
-    public ModelPrice? Find(string model) => _prices
-        .Where(p => model.StartsWith(p.Model, StringComparison.OrdinalIgnoreCase))
-        .OrderByDescending(p => p.Model.Length)
-        .FirstOrDefault();
+    /// <summary>
+    /// The price whose model id is the longest prefix of <paramref name="model"/>. Dots and dashes count as the same,
+    /// since tools write versions both ways (Copilot logs "claude-opus-5.5" for Anthropic's "claude-opus-5-5").
+    /// </summary>
+    public ModelPrice? Find(string model)
+    {
+        var key = Key(model);
+        return _prices
+            .Where(p => key.StartsWith(Key(p.Model), StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p => p.Model.Length)
+            .FirstOrDefault();
+    }
+
+    private static string Key(string model) => model.Replace('.', '-');
 
     public CostParts Cost(TokenEvent e)
     {
         if (Find(e.Model) is not { } p) return CostParts.Zero with { Priced = false };
         var m = e.Speed == "fast" ? p.FastMultiplier : 1;
+        var longContext = p.LongContextAbove is { } above && e.Input + e.CacheRead + e.CacheWrite > above;
+        var inputRate = longContext ? p.LongContextInputMultiplier : 1;
+        var outputRate = longContext ? p.LongContextOutputMultiplier : 1;
         const double M = 1_000_000;
-        var input = e.Input * p.Input / M;
-        var cacheRead = e.CacheRead * p.CacheRead / M;
-        var cacheWrite = (e.CacheWrite5m * p.Write5m + e.CacheWrite1h * p.Write1h) / M;
-        var output = e.Output * p.Output / M;
+        var input = e.Input * p.Input * inputRate / M;
+        var cacheRead = e.CacheRead * p.CacheRead * inputRate / M;
+        var cacheWrite = (e.CacheWrite5m * p.Write5m + e.CacheWrite1h * p.Write1h) * inputRate / M;
+        var output = e.Output * p.Output * outputRate / M;
         var baseTotal = input + cacheRead + cacheWrite + output;
         return new CostParts(
             input * m, cacheRead * m, cacheWrite * m, output * m,
-            e.CacheRead * (p.Input - p.CacheRead) * m / M,
+            e.CacheRead * (p.Input - p.CacheRead) * inputRate * m / M,
             true,
             m > 1 ? baseTotal * (m - 1) : 0);
     }
 
     private static ModelPrice P(string model, double input, double output, double cacheRead) =>
         new() { Model = model, Input = input, Output = output, CacheRead = cacheRead };
+
+    private static ModelPrice Gpt(string model, double input, double output, double cacheRead) =>
+        new() { Model = model, Input = input, Output = output, CacheRead = cacheRead, LongContextAbove = 272_000 };
+
+    private static ModelPrice NoWriteFee(string model, double input, double output, double cacheRead) =>
+        new() { Model = model, Input = input, Output = output, CacheRead = cacheRead, CacheWrite5m = 0, CacheWrite1h = 0 };
 }

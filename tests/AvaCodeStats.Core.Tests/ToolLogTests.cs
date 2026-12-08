@@ -81,7 +81,7 @@ public class ToolLogTests
         var prices = new PriceTable();
         Assert.Equal(4, prices.Find("claude-opus-5-5")!.Input);
         Assert.Equal(5, prices.Find("claude-opus-5")!.Input);
-        Assert.Null(prices.Find("gpt-6-astra"));
+        Assert.Null(prices.Find("gpt-7-preview"));
 
         var e = new TokenEvent("claude-code:me", "1", DateTimeOffset.UtcNow, "s", "claude-opus-5-5",
             Input: 1_000_000, CacheRead: 1_000_000, CacheWrite5m: 1_000_000, CacheWrite1h: 1_000_000, Output: 1_000_000);
@@ -93,8 +93,8 @@ public class ToolLogTests
         Assert.Equal(3.80, c.CacheSavings, 6);
         Assert.Equal(2 * c.Total, prices.Cost(e with { Speed = "fast" }).Total, 6);
 
-        var custom = new PriceTable([new ModelPrice { Model = "gpt-6", Input = 1, Output = 2, CacheRead = 0.1 }]);
-        Assert.True(custom.Cost(e with { Model = "gpt-6-astra" }).Priced);
+        var custom = new PriceTable([new ModelPrice { Model = "gpt-7", Input = 1, Output = 2, CacheRead = 0.1 }]);
+        Assert.True(custom.Cost(e with { Model = "gpt-7-preview" }).Priced);
     }
 
     [Fact]
@@ -128,14 +128,14 @@ public class ToolLogTests
         {
             E("claude-code:a", "claude-opus-5-5", "s1", 0, 1_000_000),
             E("claude-code:a", "claude-opus-5-5", "s1", 1, 1_000_000),
-            E("codex:a", "gpt-6-astra", "s2", 30, 500),
+            E("codex:a", "gpt-7-preview", "s2", 30, 500),
         };
 
         var r = TokenReport.Build(events, new PriceTable(), day.AddDays(-1), day.AddDays(3), TimeSpan.FromDays(1), TimeZoneInfo.Utc);
         Assert.Equal(2, r.Sessions);
         Assert.Equal(40, r.Totals.Cost.Total, 6);
         Assert.Equal(["claude-code", "codex"], r.ByProvider.Select(p => p.Key));
-        Assert.Equal(["gpt-6-astra"], r.UnpricedModels);
+        Assert.Equal(["gpt-7-preview"], r.UnpricedModels);
         Assert.Equal(5, r.Buckets.Count); // 19–23 Nov: the range ends at 03:00 on the 23rd
         Assert.Equal(2_000_000, r.Buckets[1].ByProvider["claude-code"].Output);
         Assert.Equal(500, r.Buckets[2].ByProvider["codex"].Output);
