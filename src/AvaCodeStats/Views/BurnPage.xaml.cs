@@ -296,6 +296,14 @@ public partial class BurnPage : UserControl, IPage
             FormatValue = _pace ? v => v >= 0 ? $"{v:0.#}% over pace" : $"{-v:0.#}% under pace" : v => $"{v:0.#}% used",
             EmptyText = "No readings in this range yet.",
         };
+        if (_pace)
+        {
+            // Over pace is tinted amber, deepening to red towards +100%, and under pace green, in the status colours
+            // the page's text uses. Faint, so the lines and the even-pace label stay readable.
+            static Color Tint(Color c, byte alpha) => Color.FromArgb(alpha, c.R, c.G, c.B);
+            m.Bands.Add(new ChartBand(0, 100, Tint(p.Warn, 30), Tint(p.Bad, 44)));
+            m.Bands.Add(new ChartBand(0, -100, Tint(p.Good, 26), Tint(p.Good, 16)));
+        }
         foreach (var (i, points) in series)
         {
             // Over days, a 5-hour window swings between 0 and −100% every few hours: draw those lighter so the

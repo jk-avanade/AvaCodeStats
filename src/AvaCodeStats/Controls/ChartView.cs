@@ -31,12 +31,16 @@ internal sealed class ChartSeries
 /// <summary>A labelled horizontal reference line (quota, even pace, budget).</summary>
 internal sealed record ReferenceLine(double Y, string Label, Color Color, bool Dashed = true);
 
+/// <summary>A tint behind the gridlines and series from <paramref name="From"/> to <paramref name="To"/> on the Y axis, shading from one colour to the other.</summary>
+internal sealed record ChartBand(double From, double To, Color FromColor, Color ToColor);
+
 internal enum XAxisKind { Days, Hours, Categories }
 
 internal sealed class ChartModel
 {
     public List<ChartSeries> Series { get; } = [];
     public List<ReferenceLine> Lines { get; } = [];
+    public List<ChartBand> Bands { get; } = [];
     /// <summary>Extra legend entries (e.g. "Estimated" bars).</summary>
     public List<(string Name, Color Color, bool Box)> LegendExtras { get; } = [];
     public XAxisKind XKind { get; init; } = XAxisKind.Days;
@@ -59,8 +63,8 @@ internal sealed class ChartModel
 }
 
 /// <summary>
-/// Theme-aware chart drawn with WPF: horizontal gridlines only, readable axis labels that thin
-/// out to fit, labelled reference lines, a legend, and a hover guide with a tooltip.
+/// Theme-aware chart drawn with WPF: horizontal gridlines only, tinted bands, readable axis labels that
+/// thin out to fit, labelled reference lines, a legend, and a hover guide with a tooltip.
 /// </summary>
 internal sealed class ChartView : FrameworkElement
 {
@@ -124,6 +128,7 @@ internal sealed class ChartView : FrameworkElement
         _plot = new Rect(left, legendHeight + 10, Math.Max(10, ActualWidth - left - 12), Math.Max(10, ActualHeight - legendHeight - 10 - 30));
 
         DrawLegend(dc, legend);
+        DrawBands(dc, m);
 
         // Gridlines and Y labels
         var grid = new Pen(ThemeService.Brush(p.Grid), 1);
@@ -194,6 +199,19 @@ internal sealed class ChartView : FrameworkElement
                 dc.DrawLine(new Pen(ThemeService.Brush(color), 2.5) { DashStyle = dashed ? new DashStyle([1.5, 1.5], 0) : null, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
                     new Point(x, cy), new Point(x + 14, cy));
             dc.DrawText(t, new Point(x + 20, cy - t.Height / 2));
+        }
+    }
+
+    private void DrawBands(DrawingContext dc, ChartModel m)
+    {
+        foreach (var b in m.Bands)
+        {
+            var from = Math.Round(Py(b.From));
+            var to = Math.Round(Py(b.To));
+            if (from == to) continue;
+            var brush = new LinearGradientBrush(b.FromColor, b.ToColor, new Point(0, from), new Point(0, to)) { MappingMode = BrushMappingMode.Absolute };
+            brush.Freeze();
+            dc.DrawRectangle(brush, null, new Rect(_plot.Left, Math.Min(from, to), _plot.Width, Math.Abs(to - from)));
         }
     }
 
