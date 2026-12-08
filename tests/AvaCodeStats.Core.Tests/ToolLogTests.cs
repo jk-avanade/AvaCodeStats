@@ -76,6 +76,22 @@ public class ToolLogTests
     }
 
     [Fact]
+    public void Codex_cache_writes_come_out_of_the_input()
+    {
+        string[] lines =
+        [
+            """{"timestamp":"2026-12-08T00:06:00Z","type":"turn_context","payload":{"model":"gpt-6.2-sol"}}""",
+            """{"timestamp":"2026-12-08T00:07:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":1100},"last_token_usage":{"input_tokens":1000,"cached_input_tokens":600,"cache_write_input_tokens":300,"output_tokens":100}}}}""",
+        ];
+        string? limits = null;
+
+        var e = Assert.Single(CodexProvider.ParseLogLines(lines, "codex:default", CodexProvider.ParseState.From(null, "f"), ref limits));
+        Assert.Equal(100, e.Input); // input_tokens counts the cached and the written input too
+        Assert.Equal(600, e.CacheRead);
+        Assert.Equal(300, e.CacheWrite5m);
+    }
+
+    [Fact]
     public void Pricing_uses_longest_prefix_cache_rates_and_fast_mode()
     {
         var prices = new PriceTable();

@@ -162,13 +162,14 @@ public sealed class CodexProvider(string account, string codexHome, TokenStore t
                             && info.TryGetProperty("last_token_usage", out var last) && last.ValueKind == JsonValueKind.Object
                             && info.TryGetProperty("total_token_usage", out var total))
                         {
+                            // OpenAI counts cached input and cache writes inside input_tokens.
                             var input = JsonHelpers.Long(last, "input_tokens");
                             var cached = JsonHelpers.Long(last, "cached_input_tokens");
+                            var written = JsonHelpers.Long(last, "cache_write_input_tokens");
                             events.Add(new TokenEvent(source,
                                 $"{state.Session}:{JsonHelpers.Long(total, "total_tokens")}",
                                 ts, state.Session, state.Model,
-                                Math.Max(0, input - cached), cached,
-                                JsonHelpers.Long(last, "cache_write_input_tokens"), 0,
+                                Math.Max(0, input - cached - written), cached, written, 0,
                                 JsonHelpers.Long(last, "output_tokens")));
                         }
                         if (p.TryGetProperty("rate_limits", out var rl) && rl.ValueKind == JsonValueKind.Object && ts > latestTs)
