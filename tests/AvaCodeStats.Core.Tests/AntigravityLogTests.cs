@@ -83,8 +83,7 @@ public sealed class AntigravityLogTests : IDisposable
     {
         var reading = AntigravityLogs.Parse("conv-1", Steps, Generations, Changed);
 
-        Assert.Empty(reading.EstimatedTimes);
-        Assert.Empty(reading.Retired);
+        Assert.Equal(2, reading.ExactTimes.Count);
         Assert.Equal(2, reading.Events.Count);
         var call = reading.Events[0];
         Assert.Equal(AntigravityLogs.Source, call.Source);
@@ -122,10 +121,10 @@ public sealed class AntigravityLogTests : IDisposable
         var reading = AntigravityLogs.Parse("conv-2", steps, generations, Changed);
 
         var events = reading.Events.ToDictionary(e => e.EventId);
-        Assert.Equal(["conv-2:s5:0", "other-model", "message-only", "generation-only"], events.Keys);
-        Assert.Equal("gemini-4-neon", events["conv-2:s5:0"].Model); // named by a generation of the same model
+        Assert.Equal(["conv-2:s5:u", "other-model", "message-only", "generation-only"], events.Keys);
+        Assert.Equal("gemini-4-neon", events["conv-2:s5:u"].Model); // named by a generation of the same model
         Assert.Equal("unknown", events["other-model"].Model);      // only a placeholder name
-        Assert.Equal(["generation-only"], reading.EstimatedTimes);
+        Assert.DoesNotContain("generation-only", reading.ExactTimes);
         Assert.Equal(T0.AddSeconds(4), events["generation-only"].TimestampUtc); // the call of the next generation
         Assert.Equal(30, events["generation-only"].CacheRead);
     }
@@ -148,14 +147,15 @@ public sealed class AntigravityLogTests : IDisposable
         Assert.Equal(1000, events[0].Input + events[0].CacheRead);
         Assert.Equal(800, events[1].Input);
         Assert.Equal(T0.AddSeconds(2), events[1].TimestampUtc); // no step of its own: its generation's call
-        Assert.Equal(["message-1"], reading.Retired);
+        Assert.Contains(("message-1", (string?)null), reading.Aliases); // both attempts' message id: can't say which
+        Assert.Contains(("conv-3:s1:u", (string?)"response-b"), reading.Aliases);
     }
 
     [Fact]
     public void A_later_read_completes_what_an_earlier_one_had_to_guess()
     {
         var store = new TokenStore(Path.Combine(_dir, "usage.db"));
-        void Store(AntigravityLogs.Reading r) => store.Refresh(AntigravityLogs.Source, r.Events, r.EstimatedTimes, r.Retired);
+        void Store(AntigravityLogs.Reading r) => store.Refresh(AntigravityLogs.Source, r.Events, r.ExactTimes, r.Aliases);
         IReadOnlyDictionary<string, TokenEvent> Stored() => store.GetEvents(T0.AddDays(-1), T0.AddDays(1)).ToDictionary(e => e.EventId);
         var carbon = Usage("r-2", 15893, 13655, 79, 27, 52, model: 1600);
         var messageOnly = Usage(null, 60, 0, 6, 0, 6, message: "m-3");
@@ -180,6 +180,28 @@ public sealed class AntigravityLogTests : IDisposable
         Assert.Equal("gemini-4-neon", later["MywYa47wNuK_3LUPw-O9yQE"].Model);
         Assert.Equal(T0.AddMilliseconds(20_700), later["r-2"].TimestampUtc);
         Assert.Equal(T0.AddSeconds(30), later["r-3"].TimestampUtc);
+    }
+
+    [Fact]
+    public void A_call_that_gets_a_new_id_keeps_what_was_stored_under_the_old_one()
+    {
+        var store = new TokenStore(Path.Combine(_dir, "usage.db"));
+        void Store(AntigravityLogs.Reading r) => store.Refresh(AntigravityLogs.Source, r.Events, r.ExactTimes, r.Aliases);
+        IReadOnlyList<TokenEvent> Stored() => store.GetEvents(T0.AddDays(-1), T0.AddDays(1));
+
+        // A step known by its message id, then only its generation, which reports less, under a response id.
+        Store(AntigravityLogs.Parse("conv-6", [(1, Step(T0, T0.AddSeconds(5), Usage(null, 900, 100, 9, 0, 9, message: "m-6")))], [], Changed));
+        Store(AntigravityLogs.Parse("conv-6", [], [(0, Generation(Usage("r-6", 700, 100, 9, 0, 9, message: "m-6"), "gemini-4-neon"))], Changed));
+        var call = Assert.Single(Stored());
+        Assert.Equal("r-6", call.EventId);
+        Assert.Equal(900, call.Input);                     // the larger count
+        Assert.Equal(T0.AddSeconds(5), call.TimestampUtc); // the step's time, not the estimate
+        Assert.Equal("gemini-4-neon", call.Model);
+
+        // A usage with no ids yet is stored under its place, and moves when it gets one.
+        Store(AntigravityLogs.Parse("conv-7", [(1, Step(T0, T0.AddSeconds(6), Usage(null, 100, 0, 10, 0, 10)))], [], Changed));
+        Store(AntigravityLogs.Parse("conv-7", [(1, Step(T0, T0.AddSeconds(6), Usage("r-7", 100, 0, 10, 0, 10)))], [], Changed));
+        Assert.Equal(["r-6", "r-7"], Stored().Select(e => e.EventId));
     }
 
     [Fact]

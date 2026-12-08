@@ -23,6 +23,7 @@ public static class AntigravityLogs
     /// <summary>More tokens than any one call can use: a count above it means the metadata isn't what this reader expects.</summary>
     private const ulong MaxTokens = 1_000_000_000_000;
 
+    private static readonly Lock ScanLock = new();
     private static int _nextScan;
 
     /// <summary>Folders that keep Antigravity conversations in a conversations/ subfolder.</summary>
@@ -59,39 +60,46 @@ public static class AntigravityLogs
         }
         if (files.Count == 0) return;
 
-        var watch = Stopwatch.StartNew();
-        var start = Volatile.Read(ref _nextScan) % files.Count;
-        for (var i = 0; i < files.Count; i++)
+        // One scan at a time: two reads of a database interleaving could store an older read over a newer one.
+        lock (ScanLock)
         {
-            var file = files[(start + i) % files.Count];
-            if (watch.Elapsed > ScanBudget)
+            var watch = Stopwatch.StartNew();
+            var start = _nextScan % files.Count;
+            for (var i = 0; i < files.Count; i++)
             {
-                Volatile.Write(ref _nextScan, (start + i) % files.Count); // so a slow database can't keep the later ones waiting
-                return;
-            }
-            try
-            {
-                // New rows land in the write-ahead log first, so it is part of the change stamp.
-                var db = new FileInfo(file);
-                var wal = new FileInfo(file + "-wal");
-                var stamp = wal.Exists
-                    ? $"{db.Length}:{db.LastWriteTimeUtc.Ticks}:{wal.Length}:{wal.LastWriteTimeUtc.Ticks}"
-                    : $"{db.Length}:{db.LastWriteTimeUtc.Ticks}";
-                var changed = wal.Exists && wal.LastWriteTimeUtc > db.LastWriteTimeUtc ? wal.LastWriteTimeUtc : db.LastWriteTimeUtc;
-                tokens.ScanChanged(file, stamp, () =>
+                var file = files[(start + i) % files.Count];
+                if (watch.Elapsed > ScanBudget)
                 {
-                    var reading = Read(file, changed);
-                    tokens.Refresh(Source, reading.Events, reading.EstimatedTimes, reading.Retired);
-                });
+                    _nextScan = (start + i) % files.Count; // so a slow database can't keep the later ones waiting
+                    return;
+                }
+                try
+                {
+                    // New rows land in the write-ahead log first, so it is part of the change stamp.
+                    var db = new FileInfo(file);
+                    var wal = new FileInfo(file + "-wal");
+                    var stamp = wal.Exists
+                        ? $"{db.Length}:{db.LastWriteTimeUtc.Ticks}:{wal.Length}:{wal.LastWriteTimeUtc.Ticks}"
+                        : $"{db.Length}:{db.LastWriteTimeUtc.Ticks}";
+                    var changed = wal.Exists && wal.LastWriteTimeUtc > db.LastWriteTimeUtc ? wal.LastWriteTimeUtc : db.LastWriteTimeUtc;
+                    tokens.ScanChanged(file, stamp, () =>
+                    {
+                        var reading = Read(file, changed);
+                        tokens.Refresh(Source, reading.Events, reading.ExactTimes, reading.Aliases);
+                    });
+                }
+                catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException) { }
             }
-            catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException) { }
         }
     }
 
     /// <param name="Events">One event per model call.</param>
-    /// <param name="EstimatedTimes">Events whose call recorded no time of its own: they have the time of the call next to them.</param>
-    /// <param name="Retired">Ids a call had before its final one was known (an earlier read may have stored it under them).</param>
-    public readonly record struct Reading(List<TokenEvent> Events, IReadOnlySet<string> EstimatedTimes, IReadOnlyList<string> Retired);
+    /// <param name="ExactTimes">Events whose time is when their step finished; the others' may still improve.</param>
+    /// <param name="Aliases">
+    /// Ids an earlier read may have stored a call under before it knew more, with the call's id now (null when the
+    /// alias now matches several calls).
+    /// </param>
+    public readonly record struct Reading(List<TokenEvent> Events, IReadOnlySet<string> ExactTimes, IReadOnlyList<(string Alias, string? Id)> Aliases);
 
     /// <summary>The model calls in one conversation database (see <see cref="Parse"/>).</summary>
     public static Reading Read(string path, DateTimeOffset changed)
@@ -159,8 +167,8 @@ public static class AntigravityLogs
 
         var records = new List<Record>();
         foreach (var e in entries)
-            for (var n = 0; n < e.Usages.Count; n++)
-                if (ToRecord(session, e, n, names) is { } record) records.Add(record);
+            foreach (var (slot, usage) in e.Usages)
+                if (ToRecord(session, e, slot, usage, names) is { } record) records.Add(record);
 
         // Group the records into calls: first by shared response ids, then message-only records by message id.
         var parent = Enumerable.Range(0, records.Count).ToArray();
@@ -199,65 +207,71 @@ public static class AntigravityLogs
 
         // A call with no step takes the time of the nearest call in the same or an earlier generation (else a later one).
         var timed = calls.Where(c => c.Time is not null && c.Generation is not null).OrderBy(c => c.Generation).ToList();
-        var estimated = new HashSet<string>();
         var events = new List<TokenEvent>();
         foreach (var c in calls)
         {
-            var time = c.Time;
-            if (time is null)
-            {
-                estimated.Add(c.Id);
-                time = (c.Generation is { } g
-                    ? timed.LastOrDefault(t => t.Generation <= g) ?? timed.FirstOrDefault(t => t.Generation > g)
-                    : null)?.Time ?? changed;
-            }
-            events.Add(new TokenEvent(Source, c.Id, time.Value, session, c.Model ?? "unknown", c.Input, c.CacheRead, c.CacheWrite, 0, c.Output));
+            var time = c.Time
+                       ?? (c.Generation is { } g ? timed.LastOrDefault(t => t.Generation <= g) ?? timed.FirstOrDefault(t => t.Generation > g) : null)?.Time
+                       ?? changed;
+            events.Add(new TokenEvent(Source, c.Id, time, session, c.Model ?? "unknown", c.Input, c.CacheRead, c.CacheWrite, 0, c.Output));
         }
+
+        // Every other id a call's records carry, which an earlier read may have stored it under. An alias of several
+        // calls (one message id of two attempts) can't say which one that was.
         var ids = calls.Select(c => c.Id).ToHashSet();
-        return new Reading(events, estimated, calls.SelectMany(c => c.OtherIds).Where(id => !ids.Contains(id)).Distinct().ToList());
+        var aliases = calls.SelectMany(c => c.Aliases.Where(a => !ids.Contains(a)).Select(a => (Alias: a, c.Id)))
+            .GroupBy(x => x.Alias)
+            .Select(g => (g.Key, g.Select(x => x.Id).Distinct().Count() == 1 ? g.First().Id : null))
+            .ToList();
+        return new Reading(events, calls.Where(c => c.TimeRank == 3).Select(c => c.Id).ToHashSet(), aliases);
     }
 
     /// <summary>A step's or a generation's model and time, and the token counts of its call and of each attempt.</summary>
     /// <param name="TimeRank">How exact <paramref name="Time"/> is: 3 a step's finish, 2 its start, 1 a generation's, 0 none.</param>
-    private sealed record Entry(char Kind, long Idx, string? Model, long ModelId, DateTimeOffset? Time, int TimeRank, List<Proto> Usages);
+    /// <param name="Usages">The usage messages by slot: "u" the call's own, "a0", "a1"... its attempts in order.</param>
+    private sealed record Entry(char Kind, long Idx, string? Model, long ModelId, DateTimeOffset? Time, int TimeRank,
+        List<(string Slot, Proto Usage)> Usages);
 
     /// <summary>One record of a call: a usage message with its ids, and what its step or generation says.</summary>
-    private sealed record Record(string[] ResponseIds, string? MessageId, string Fallback, Entry Entry, string? Model,
+    /// <param name="Slot">The record's place, as an id for a usage with none: "&lt;conversation&gt;:&lt;s|g&gt;&lt;idx&gt;:&lt;slot&gt;".</param>
+    private sealed record Record(string[] ResponseIds, string? MessageId, string Slot, Entry Entry, string? Model,
         long Input, long CacheRead, long CacheWrite, long Output)
     {
         public bool SameCounts(Record o) => Input == o.Input && CacheRead == o.CacheRead && CacheWrite == o.CacheWrite && Output == o.Output;
+
+        public IEnumerable<string> Ids => [.. ResponseIds, .. MessageId is { } m ? [m] : Array.Empty<string>(), Slot];
     }
 
-    private sealed record Call(string Id, string[] OtherIds, string? Model, DateTimeOffset? Time, long? Generation,
+    private sealed record Call(string Id, string[] Aliases, string? Model, DateTimeOffset? Time, int TimeRank, long? Generation,
         long Input, long CacheRead, long CacheWrite, long Output)
     {
         /// <summary>
         /// Merges the records of one call (in reading order): the first response id is its id (else its message id, else
-        /// the first record's place), the most exact time, the first model name and the largest counts.
+        /// the first record's slot), its other ids are aliases, and it takes the most exact time, the first model name
+        /// and the largest counts.
         /// </summary>
         public static Call From(List<Record> records)
         {
-            var all = records.SelectMany(r => r.ResponseIds.Append(r.MessageId)).OfType<string>().Distinct().ToList();
             var id = records.SelectMany(r => r.ResponseIds).FirstOrDefault() ?? records.Select(r => r.MessageId).OfType<string>().FirstOrDefault()
-                     ?? records[0].Fallback;
+                     ?? records[0].Slot;
             var timed = records.Where(r => r.Entry.Time is not null).MaxBy(r => r.Entry.TimeRank);
-            return new Call(id, all.Where(x => x != id).ToArray(), records.Select(r => r.Model).FirstOrDefault(m => m is not null),
-                timed?.Entry.Time, records.Where(r => r.Entry.Kind == 'g').Select(r => (long?)r.Entry.Idx).Min(),
+            return new Call(id, records.SelectMany(r => r.Ids).Where(x => x != id).Distinct().ToArray(),
+                records.Select(r => r.Model).FirstOrDefault(m => m is not null), timed?.Entry.Time, timed?.Entry.TimeRank ?? 0,
+                records.Where(r => r.Entry.Kind == 'g').Select(r => (long?)r.Entry.Idx).Min(),
                 records.Max(r => r.Input), records.Max(r => r.CacheRead), records.Max(r => r.CacheWrite), records.Max(r => r.Output));
         }
     }
 
-    /// <summary>The record for usage <paramref name="n"/> of an entry, or null when it has no tokens or isn't usage this reader knows.</summary>
-    private static Record? ToRecord(string session, Entry e, int n, Dictionary<long, string> names)
+    /// <summary>The record of one usage message, or null when it has no tokens or isn't usage this reader knows.</summary>
+    private static Record? ToRecord(string session, Entry e, string slot, Proto u, Dictionary<long, string> names)
     {
-        var u = e.Usages[n];
         ulong[] raw = [u.Unsigned(2), u.Unsigned(5), u.Unsigned(4), u.Unsigned(3), u.Unsigned(9), u.Unsigned(10)];
         if (raw.Any(x => x > MaxTokens) || raw.All(x => x == 0)) return null;
         var c = raw.Select(x => (long)x).ToArray();
         var modelId = u.Number(1) is > 0 and var id ? id : e.ModelId;
         var model = IsModelName(e.Model) && (e.ModelId == 0 || e.ModelId == modelId) ? e.Model : names.GetValueOrDefault(modelId);
         string[] responseIds = [.. new[] { Id(u, 11), Id(u, 12) }.OfType<string>().Distinct()];
-        return new Record(responseIds, Id(u, 7), $"{session}:{e.Kind}{e.Idx}:{n}", e, model,
+        return new Record(responseIds, Id(u, 7), $"{session}:{e.Kind}{e.Idx}:{slot}", e, model,
             c[0], c[1], c[2], Math.Max(c[3], c[4] + c[5])); // output: thinking + response tokens
     }
 
@@ -290,10 +304,11 @@ public static class AntigravityLogs
             Usages(generation.Message(4), generation.Messages(17)));
     }
 
-    private static List<Proto> Usages(Proto usage, IEnumerable<Proto> attempts)
+    /// <summary>The usage messages by a slot name that stays the same as more are written (see <see cref="Entry"/>).</summary>
+    private static List<(string, Proto)> Usages(Proto usage, IEnumerable<Proto> attempts)
     {
-        var list = usage.IsEmpty ? new List<Proto>() : [usage];
-        list.AddRange(attempts.Select(a => a.Message(2)).Where(u => !u.IsEmpty));
+        var list = usage.IsEmpty ? new List<(string, Proto)>() : [("u", usage)];
+        list.AddRange(attempts.Select((a, k) => ($"a{k}", a.Message(2))).Where(x => !x.Item2.IsEmpty));
         return list;
     }
 

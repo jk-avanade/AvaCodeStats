@@ -48,36 +48,54 @@ public sealed class TokenStore
         return c;
     }
 
+    private const string KeepLarger = """
+        input = MAX(input, excluded.input), cache_read = MAX(cache_read, excluded.cache_read),
+        cache_write_5m = MAX(cache_write_5m, excluded.cache_write_5m),
+        cache_write_1h = MAX(cache_write_1h, excluded.cache_write_1h),
+        output = MAX(output, excluded.output)
+        """;
+
     /// <summary>Inserts events; a repeated event keeps the larger counts (logs repeat a message while it streams).</summary>
-    public void Upsert(IReadOnlyCollection<TokenEvent> events) => Write(events, refresh: false, new HashSet<string>(), null, []);
+    public void Upsert(IReadOnlyCollection<TokenEvent> events) => Write(events, null, null, []);
 
     /// <summary>
     /// For a source whose records are read again whole after they change (see <see cref="ScanChanged"/>), so a later read
-    /// can know more about a call: a repeated event also takes the new time, unless that is only an estimate (its id is
-    /// in <paramref name="estimatedTimes"/>), and the new model, unless that is "unknown". <paramref name="retired"/> are
-    /// event ids of <paramref name="source"/> that an earlier read used before it knew a call's final id; they are
-    /// deleted in the same transaction.
+    /// can know more about a call. A repeated event keeps the larger counts, takes the new model unless that is "unknown",
+    /// and takes the new time only when it is exact (its id is in <paramref name="exactTimes"/>). <paramref name="aliases"/>
+    /// are ids of <paramref name="source"/> an earlier read may have stored a call under before it knew more: each such
+    /// row is merged into the call's row (the larger counts, its model if the call's is "unknown") and deleted; one
+    /// without a call id is only deleted. One transaction.
     /// </summary>
-    public void Refresh(string source, IReadOnlyCollection<TokenEvent> events, IReadOnlySet<string> estimatedTimes, IReadOnlyCollection<string> retired) =>
-        Write(events, refresh: true, estimatedTimes, source, retired);
+    public void Refresh(string source, IReadOnlyCollection<TokenEvent> events, IReadOnlySet<string> exactTimes,
+        IReadOnlyCollection<(string Alias, string? Id)> aliases) =>
+        Write(events, source, exactTimes, aliases);
 
-    private void Write(IReadOnlyCollection<TokenEvent> events, bool refresh, IReadOnlySet<string> estimatedTimes, string? source,
-        IReadOnlyCollection<string> retired)
+    private void Write(IReadOnlyCollection<TokenEvent> events, string? source, IReadOnlySet<string>? exactTimes,
+        IReadOnlyCollection<(string Alias, string? Id)> aliases)
     {
-        if (events.Count == 0 && retired.Count == 0) return;
+        if (events.Count == 0 && aliases.Count == 0) return;
         using var c = Open();
         using var tx = c.BeginTransaction();
-        if (retired.Count > 0)
+        if (aliases.Count > 0)
         {
-            using var delete = c.CreateCommand();
-            delete.Transaction = tx;
-            delete.CommandText = "DELETE FROM token_events WHERE source = $s AND event_id = $id;";
-            delete.Parameters.AddWithValue("$s", source);
-            var id = delete.Parameters.Add("$id", SqliteType.Text);
-            foreach (var r in retired)
+            using var merge = c.CreateCommand();
+            merge.Transaction = tx;
+            merge.CommandText = $"""
+                INSERT INTO token_events
+                SELECT source, $to, ts_utc, session_id, model, input, cache_read, cache_write_5m, cache_write_1h, output, speed
+                FROM token_events WHERE source = $s AND event_id = $from AND $to IS NOT NULL
+                ON CONFLICT (source, event_id) DO UPDATE SET
+                    model = CASE WHEN model = 'unknown' THEN excluded.model ELSE model END, {KeepLarger};
+                DELETE FROM token_events WHERE source = $s AND event_id = $from;
+                """;
+            merge.Parameters.AddWithValue("$s", source);
+            var from = merge.Parameters.Add("$from", SqliteType.Text);
+            var to = merge.Parameters.Add("$to", SqliteType.Text);
+            foreach (var (alias, id) in aliases)
             {
-                id.Value = r;
-                delete.ExecuteNonQuery();
+                from.Value = alias;
+                to.Value = (object?)id ?? DBNull.Value;
+                merge.ExecuteNonQuery();
             }
         }
 
@@ -86,21 +104,18 @@ public sealed class TokenStore
         cmd.CommandText = $"""
             INSERT INTO token_events VALUES ($s, $id, $ts, $sid, $m, $in, $cr, $cw5, $cw1, $out, $sp)
             ON CONFLICT (source, event_id) DO UPDATE SET
-                {(refresh ? "ts_utc = CASE WHEN $exact THEN excluded.ts_utc ELSE ts_utc END, model = CASE WHEN excluded.model = 'unknown' THEN model ELSE excluded.model END," : "")}
-                input = MAX(input, excluded.input), cache_read = MAX(cache_read, excluded.cache_read),
-                cache_write_5m = MAX(cache_write_5m, excluded.cache_write_5m),
-                cache_write_1h = MAX(cache_write_1h, excluded.cache_write_1h),
-                output = MAX(output, excluded.output);
+                {(exactTimes is null ? "" : "ts_utc = CASE WHEN $exact THEN excluded.ts_utc ELSE ts_utc END, model = CASE WHEN excluded.model = 'unknown' THEN model ELSE excluded.model END,")}
+                {KeepLarger};
             """;
         var p = new[] { "$s", "$id", "$ts", "$sid", "$m", "$in", "$cr", "$cw5", "$cw1", "$out", "$sp" }
             .Select((n, i) => cmd.Parameters.Add(n, i is >= 5 and <= 9 ? SqliteType.Integer : SqliteType.Text)).ToArray();
-        var exact = refresh ? cmd.Parameters.Add("$exact", SqliteType.Integer) : null;
+        var exact = exactTimes is null ? null : cmd.Parameters.Add("$exact", SqliteType.Integer);
         foreach (var e in events)
         {
             p[0].Value = e.Source; p[1].Value = e.EventId; p[2].Value = Iso(e.TimestampUtc); p[3].Value = e.SessionId;
             p[4].Value = e.Model; p[5].Value = e.Input; p[6].Value = e.CacheRead; p[7].Value = e.CacheWrite5m;
             p[8].Value = e.CacheWrite1h; p[9].Value = e.Output; p[10].Value = e.Speed;
-            if (exact is not null) exact.Value = estimatedTimes.Contains(e.EventId) ? 0 : 1;
+            if (exact is not null) exact.Value = exactTimes!.Contains(e.EventId) ? 1 : 0;
             cmd.ExecuteNonQuery();
         }
         tx.Commit();
