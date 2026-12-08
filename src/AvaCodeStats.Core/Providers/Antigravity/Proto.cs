@@ -27,7 +27,7 @@ internal sealed class Proto
         while (at < span.Length)
         {
             var key = Varint(span, ref at);
-            if (key >> 3 is 0 or > int.MaxValue) throw new FormatException("Invalid protobuf field number.");
+            if (key >> 3 is 0 or > MaxField) throw new FormatException("Invalid protobuf field number.");
             var field = (int)(key >> 3);
             switch (key & 7)
             {
@@ -51,6 +51,9 @@ internal sealed class Proto
         return new Proto(fields);
     }
 
+    /// <summary>The largest field number protobuf allows (29 bits).</summary>
+    private const ulong MaxField = (1 << 29) - 1;
+
     private static ulong Varint(ReadOnlySpan<byte> span, ref int at)
     {
         ulong value = 0;
@@ -58,19 +61,23 @@ internal sealed class Proto
         {
             if (at >= span.Length) throw new FormatException("Truncated protobuf varint.");
             var b = span[at++];
+            if (shift == 63 && b > 1) throw new FormatException("Protobuf varint is over 64 bits."); // the 10th byte holds 1 bit
             value |= (ulong)(b & 0x7F) << shift;
             if (b < 0x80) return value;
         }
         throw new FormatException("Protobuf varint is too long.");
     }
 
-    /// <summary>The field's number, or 0 when it is missing or doesn't fit (counts and ids are never negative).</summary>
-    public long Number(int field)
+    /// <summary>The field's number as sent, or 0 when it is missing.</summary>
+    public ulong Unsigned(int field)
     {
         foreach (var f in _fields)
-            if (f.Field == field && f.Bytes is null) return f.Number > long.MaxValue ? 0 : (long)f.Number;
+            if (f.Field == field && f.Bytes is null) return f.Number;
         return 0;
     }
+
+    /// <summary>The field's number, or 0 when it is missing or doesn't fit (enum values and times are never negative).</summary>
+    public long Number(int field) => Unsigned(field) is var n && n <= long.MaxValue ? (long)n : 0;
 
     /// <summary>The field as a nested message, or <see cref="Empty"/> when it is missing.</summary>
     public Proto Message(int field) => Messages(field).FirstOrDefault() ?? Empty;

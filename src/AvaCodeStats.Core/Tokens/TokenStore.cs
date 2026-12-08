@@ -49,16 +49,44 @@ public sealed class TokenStore
     }
 
     /// <summary>Inserts events; a repeated event keeps the larger counts (logs repeat a message while it streams).</summary>
-    public void Upsert(IReadOnlyCollection<TokenEvent> events)
+    public void Upsert(IReadOnlyCollection<TokenEvent> events) => Write(events, refresh: false, new HashSet<string>(), null, []);
+
+    /// <summary>
+    /// For a source whose records are read again whole after they change (see <see cref="ScanChanged"/>), so a later read
+    /// can know more about a call: a repeated event also takes the new time, unless that is only an estimate (its id is
+    /// in <paramref name="estimatedTimes"/>), and the new model, unless that is "unknown". <paramref name="retired"/> are
+    /// event ids of <paramref name="source"/> that an earlier read used before it knew a call's final id; they are
+    /// deleted in the same transaction.
+    /// </summary>
+    public void Refresh(string source, IReadOnlyCollection<TokenEvent> events, IReadOnlySet<string> estimatedTimes, IReadOnlyCollection<string> retired) =>
+        Write(events, refresh: true, estimatedTimes, source, retired);
+
+    private void Write(IReadOnlyCollection<TokenEvent> events, bool refresh, IReadOnlySet<string> estimatedTimes, string? source,
+        IReadOnlyCollection<string> retired)
     {
-        if (events.Count == 0) return;
+        if (events.Count == 0 && retired.Count == 0) return;
         using var c = Open();
         using var tx = c.BeginTransaction();
+        if (retired.Count > 0)
+        {
+            using var delete = c.CreateCommand();
+            delete.Transaction = tx;
+            delete.CommandText = "DELETE FROM token_events WHERE source = $s AND event_id = $id;";
+            delete.Parameters.AddWithValue("$s", source);
+            var id = delete.Parameters.Add("$id", SqliteType.Text);
+            foreach (var r in retired)
+            {
+                id.Value = r;
+                delete.ExecuteNonQuery();
+            }
+        }
+
         using var cmd = c.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = """
+        cmd.CommandText = $"""
             INSERT INTO token_events VALUES ($s, $id, $ts, $sid, $m, $in, $cr, $cw5, $cw1, $out, $sp)
             ON CONFLICT (source, event_id) DO UPDATE SET
+                {(refresh ? "ts_utc = CASE WHEN $exact THEN excluded.ts_utc ELSE ts_utc END, model = CASE WHEN excluded.model = 'unknown' THEN model ELSE excluded.model END," : "")}
                 input = MAX(input, excluded.input), cache_read = MAX(cache_read, excluded.cache_read),
                 cache_write_5m = MAX(cache_write_5m, excluded.cache_write_5m),
                 cache_write_1h = MAX(cache_write_1h, excluded.cache_write_1h),
@@ -66,11 +94,13 @@ public sealed class TokenStore
             """;
         var p = new[] { "$s", "$id", "$ts", "$sid", "$m", "$in", "$cr", "$cw5", "$cw1", "$out", "$sp" }
             .Select((n, i) => cmd.Parameters.Add(n, i is >= 5 and <= 9 ? SqliteType.Integer : SqliteType.Text)).ToArray();
+        var exact = refresh ? cmd.Parameters.Add("$exact", SqliteType.Integer) : null;
         foreach (var e in events)
         {
             p[0].Value = e.Source; p[1].Value = e.EventId; p[2].Value = Iso(e.TimestampUtc); p[3].Value = e.SessionId;
             p[4].Value = e.Model; p[5].Value = e.Input; p[6].Value = e.CacheRead; p[7].Value = e.CacheWrite5m;
             p[8].Value = e.CacheWrite1h; p[9].Value = e.Output; p[10].Value = e.Speed;
+            if (exact is not null) exact.Value = estimatedTimes.Contains(e.EventId) ? 0 : 1;
             cmd.ExecuteNonQuery();
         }
         tx.Commit();
@@ -188,7 +218,8 @@ public sealed class TokenStore
     /// <summary>
     /// For files changed in place rather than appended to, such as SQLite databases: runs <paramref name="scan"/> when
     /// <paramref name="stamp"/> (e.g. the file's size and write time) differs from the stamp stored for
-    /// <paramref name="path"/> by the last scan that completed, then stores it.
+    /// <paramref name="path"/> by the last scan that finished, then stores it. A scan that throws stores nothing, so
+    /// the next call runs it again.
     /// </summary>
     public void ScanChanged(string path, string stamp, Action scan)
     {
