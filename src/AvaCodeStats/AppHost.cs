@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using AvaCodeStats.Core;
+using AvaCodeStats.Core.Providers.Antigravity;
 using AvaCodeStats.Core.Providers.GitHubCopilot;
 using AvaCodeStats.Core.Storage;
 using AvaCodeStats.Core.Tokens;
@@ -95,10 +96,11 @@ internal sealed class AppHost : IDisposable
         // when the lookup fails).
         Settings.CopilotSignedIn = await Task.Run(() => CopilotLogs.SignedInLogin(CopilotLogs.DefaultHome)) ?? Settings.CopilotSignedIn;
         var copilotLogsReader = CopilotLogs.Reader(Settings, Settings.CopilotSignedIn);
+        var antigravityLogsReader = AntigravityLogs.Account(Settings);
         var providers = new List<Core.Providers.IUsageProvider>();
         foreach (var s in Settings.Subscriptions.Where(s => s.Enabled))
         {
-            try { providers.Add(ProviderFactory.Create(s, Collector.Tokens, Settings.CodexLiveUsage, copilotLogsReader)); }
+            try { providers.Add(ProviderFactory.Create(s, Collector.Tokens, Settings.CodexLiveUsage, copilotLogsReader, antigravityLogsReader)); }
             catch (NotSupportedException) { /* unknown provider in settings: skip */ }
         }
         Collector.Providers = providers;

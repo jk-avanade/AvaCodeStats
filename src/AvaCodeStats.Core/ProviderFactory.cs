@@ -29,7 +29,9 @@ public static class ProviderFactory
     public static string DisplayName(string providerId) => DisplayNames.GetValueOrDefault(providerId, providerId);
 
     /// <param name="copilotLogsReader">The Copilot subscription whose polls read the Copilot logs on this PC (see <see cref="CopilotLogs.Reader"/>).</param>
-    public static IUsageProvider Create(SubscriptionConfig config, TokenStore tokens, bool codexLive = true, string? copilotLogsReader = null) => config.Provider switch
+    /// <param name="antigravityLogsReader">The Antigravity subscription whose polls read the Antigravity conversations on this PC (see <see cref="AntigravityLogs.Account"/>).</param>
+    public static IUsageProvider Create(SubscriptionConfig config, TokenStore tokens, bool codexLive = true,
+        string? copilotLogsReader = null, string? antigravityLogsReader = null) => config.Provider switch
     {
         CopilotQuotaParser.ProviderId => new GitHubCopilotProvider(config.Account, TokenSource(config), Http)
         {
@@ -40,10 +42,26 @@ public static class ProviderFactory
         },
         ClaudeCodeProvider.Id => new ClaudeCodeProvider(config.Account, Home(config, ClaudeCodeProvider.DefaultHome), tokens, Http),
         CodexProvider.Id => new CodexProvider(config.Account, Home(config, CodexProvider.DefaultHome), tokens, Http, codexLive),
-        AntigravityProvider.Id => new AntigravityProvider(config.Account, config.Path),
+        AntigravityProvider.Id => config.Account == antigravityLogsReader
+            ? new ScanFirst(new AntigravityProvider(config.Account, config.Path), () => AntigravityLogs.Scan(AntigravityLogs.DefaultRoots(), tokens))
+            : new AntigravityProvider(config.Account, config.Path),
         GrokBotProvider.Id => new GrokBotProvider(config.Account, config.Path),
         _ => throw new NotSupportedException($"Unknown provider '{config.Provider}'."),
     };
+
+    /// <summary>A provider that reads local logs into the token store before each poll, so they are read even when the poll fails.</summary>
+    private sealed class ScanFirst(IUsageProvider provider, Action scan) : IUsageProvider
+    {
+        public string ProviderId => provider.ProviderId;
+        public string AccountId => provider.AccountId;
+        public string DisplayName => provider.DisplayName;
+
+        public async Task<IReadOnlyList<UsageSnapshot>> FetchAsync(CancellationToken cancellationToken)
+        {
+            await Task.Run(scan, cancellationToken);
+            return await provider.FetchAsync(cancellationToken);
+        }
+    }
 
     /// <summary>
     /// First-run discovery: every GitHub CLI account, plus Claude Code and Codex when installed.

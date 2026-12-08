@@ -180,4 +180,29 @@ public sealed class AntigravityLogTests : IDisposable
         AntigravityLogs.Scan([_dir], store);
         Assert.Equal(["MywYa47wNuK_3LUPw-O9yQE", "OywYa5aEE__s694PsKrMkQE"], All().Select(e => e.EventId));
     }
+
+    private static AppSettings Settings(bool enabled = true) => new()
+    {
+        Subscriptions =
+        [
+            new() { Provider = "github-copilot", Account = "jk-avanade", Profile = Profiles.Work },
+            new() { Provider = AntigravityProvider.Id, Account = "default", Profile = Profiles.Personal, Enabled = enabled },
+            new() { Provider = AntigravityProvider.Id, Account = "second", Profile = Profiles.Work },
+        ],
+    };
+
+    [Fact]
+    public void Antigravity_conversations_show_in_the_profile_of_the_first_antigravity_subscription()
+    {
+        var s = Settings();
+        Assert.Equal("default", AntigravityLogs.Account(s));
+        Assert.Contains(AntigravityLogs.Source, s.ActiveSources(Profiles.Personal));
+        Assert.Contains(AntigravityLogs.Source, s.ActiveSources(Profiles.Unified));
+        Assert.DoesNotContain(AntigravityLogs.Source, s.ActiveSources(Profiles.Work));
+
+        var off = Settings(enabled: false);
+        Assert.Equal("second", AntigravityLogs.Account(off));
+        Assert.Contains(AntigravityLogs.Source, off.ActiveSources(Profiles.Work));
+        Assert.DoesNotContain(AntigravityLogs.Source, off.ActiveSources(Profiles.Personal));
+    }
 }

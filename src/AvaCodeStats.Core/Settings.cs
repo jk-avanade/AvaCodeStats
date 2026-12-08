@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AvaCodeStats.Core.Providers.Antigravity;
 using AvaCodeStats.Core.Providers.GitHubCopilot;
 using AvaCodeStats.Core.Tokens;
 
@@ -130,9 +131,11 @@ public sealed class AppSettings
     public IReadOnlySet<string> ActiveSources(string? profile = null)
     {
         var sources = Subscriptions.Where(s => s.Enabled && InProfile(profile ?? ActiveProfile, s.Provider, s.Account)).Select(s => s.Source).ToHashSet();
-        // The Copilot logs on this PC count with the Copilot subscription they belong to.
+        // The Copilot logs and Antigravity conversations on this PC count with the subscription they belong to.
         if (CopilotLogs.Account(this, CopilotSignedIn) is { } login && sources.Contains($"{CopilotQuotaParser.ProviderId}:{login}"))
             sources.Add(CopilotLogs.Source);
+        if (AntigravityLogs.Account(this) is { } antigravity && sources.Contains($"{AntigravityProvider.Id}:{antigravity}"))
+            sources.Add(AntigravityLogs.Source);
         return sources;
     }
 
