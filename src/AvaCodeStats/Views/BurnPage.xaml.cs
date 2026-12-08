@@ -448,7 +448,8 @@ public partial class BurnPage : UserControl, IPage
         var m = new ChartModel
         {
             XKind = XAxisKind.Days, XMin = start, XMax = end, NowX = nowX,
-            YMax = Math.Max(snap.Entitlement, pace.ProjectedUsedAtReset) * 1.05,
+            // Room for the quota, the projection and every reading (one can be higher than now after a correction).
+            YMax = Math.Max(Math.Max(snap.Entitlement, pace.ProjectedUsedAtReset), ys.Max()) * 1.05,
             FormatY = v => Amount(snap, v), FormatValue = v => Amount(snap, v),
         };
         m.Series.Add(new ChartSeries { Name = "Used", Color = status, X = xs.ToArray(), Y = ys.ToArray(), Kind = SeriesKind.Area, Thickness = 2.5 });
@@ -497,7 +498,9 @@ public partial class BurnPage : UserControl, IPage
         var m = new ChartModel
         {
             XKind = XAxisKind.Categories, Categories = labels, XMin = -0.6, XMax = Math.Max(periods.Count, 4) - 0.4,
-            YMax = 110, BarWidth = 0.55, FormatY = v => $"{v:0}%", FormatValue = v => $"{v:0.#}% used",
+            // Headroom for the labels above the bars, including a period that ended past its quota (Copilot overage).
+            YMax = Math.Max(110, periods.Select(x => x.UsedFraction * 110).DefaultIfEmpty(0).Max()),
+            BarWidth = 0.55, FormatY = v => $"{v:0}%", FormatValue = v => $"{v:0.#}% used",
             EmptyText = "History builds up as periods complete.",
         };
         m.Series.Add(new ChartSeries
