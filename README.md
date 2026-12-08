@@ -11,8 +11,9 @@ A Windows tray app that tracks AI coding subscriptions, shows whether you are bu
 - **Alerts**: a notification once per period when a quota passes the heads-up (75%) and critical (90%) levels, and when it goes far over pace. Set the levels in Settings.
 - **Dashboard** (WPF, Fluent theme with Mica; light, dark or system; Default or Avanade brand):
   - **Limits**: every quota as a bar. The fill shows what's left, the hatching shows what's used, and the tick shows where the fill would end at an even pace. Click a card to open its burn view.
-  - **Burn**: every quota in the profile at once, one subscription's quotas, or one quota. Several quotas show how many are over pace, each quota's share used over 24 hours to 90 days, what runs out before its reset, and a table of every quota with its pace and burn in the range (click a row for its detail). One quota shows pace cards, the cumulative burn against the even-pace line with a projection, the daily burn against the daily allowance, and a history of earlier periods.
-  - **Pace**: the same choice of quotas, as how far each one is over (+) or under (−) an even pace over time: the share used minus the share of the period gone, from −100% to +100%. Between readings the line falls as time passes, and it starts again from 0 at each reset. It also shows the quotas furthest over and under pace, the average now and over the range, and a table with a bar either side of even pace.
+  - **Burn**: every quota in the profile at once, one subscription's quotas, or one quota. Several quotas show how many are over pace, each quota's share used over 24 hours to 90 days (up to the whole quota, 100%), what runs out before its reset, and a table of every quota with its pace and burn in the range (click a row for its detail). One quota shows pace cards, the cumulative burn against the even-pace line with a projection, the daily burn against the daily allowance, and a history of earlier periods.
+  - **Pace**: the same choice of quotas, as how far each one is over (+) or under (−) an even pace over time: the share used minus the share of the period gone, from −100% to +100%. Over pace is shaded amber, deepening to red towards +100%, and under pace green. Between readings the line falls as time passes, and it starts again from 0 at each reset. It also shows the quotas furthest over and under pace, the average now and over the range, and a table with a bar either side of even pace.
+  - **Weekly+** (on Burn and Pace) leaves out the 5-hour and daily windows, whose sawtooth hides the weekly and monthly trend; **All** shows them too.
   - **Cost / Tokens**: Claude Code and Codex usage from their local session logs. It covers the past 24 hours, 7, 30 or 90 days, split by tool and model, plus cache savings and a breakdown by day. Cost is an API list-price estimate.
   - **Settings**: theme and brand, tray profile and quota, alert levels, which profile each subscription belongs to, polling interval.
 - **Profiles**: Work, Personal, or All. The dashboard and the tray each have their own (switch at the top of the dashboard, in the popup, or in the tray menu).
@@ -98,7 +99,7 @@ dotnet run --project src/AvaCodeStats -- --tour artifacts/tour            # rend
 uv run scripts/make-video.py artifacts/tour                               # builds docs/tour.mp4 and docs/tour.gif
 ```
 
-`--screenshots` and `--tour` render every page and the popup from your recorded data, off screen, and exit. Account logins show as `work-account` / `personal-account`, nothing is polled and settings are not saved, so it can run next to the tray instance.
+`--screenshots` and `--tour` render every page and the popup from your recorded data, off screen, and exit, with Burn and Pace on Weekly+. Account logins show as `work-account` / `personal-account`, nothing is polled and settings are not saved, so it can run next to the tray instance.
 
 Then use **Start with Windows** in the tray menu.
 
