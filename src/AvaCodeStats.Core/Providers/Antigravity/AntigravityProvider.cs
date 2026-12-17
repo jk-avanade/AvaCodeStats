@@ -41,20 +41,27 @@ public sealed class AntigravityProvider(string account, string? agyPath) : IUsag
             : null;
     }
 
-    public async Task<IReadOnlyList<UsageSnapshot>> FetchAsync(CancellationToken ct)
+    internal static ProcessStartInfo CreateQuotaStartInfo(string exe)
     {
-        if (_last is not null && DateTimeOffset.UtcNow - _lastAt < MinInterval) return _last;
-
-        var exe = agyPath is { Length: > 0 } ? Environment.ExpandEnvironmentVariables(agyPath) : FindCli()
-                  ?? throw new InvalidOperationException("Antigravity CLI (agy) not found.");
         var psi = new ProcessStartInfo(exe)
         {
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden,
         };
         foreach (var a in new[] { "-p", "/quota", "--output-format", "json" }) psi.ArgumentList.Add(a);
+        // The background updater runs "agy --version" in a new visible console even when this
+        // process is hidden. Disable updates only for the quota poll. Interactive agy can still update.
+        psi.Environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true";
+        return psi;
+    }
 
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException("Could not start agy.");
+    public async Task<IReadOnlyList<UsageSnapshot>> FetchAsync(CancellationToken ct)
+    {
+        if (_last is not null && DateTimeOffset.UtcNow - _lastAt < MinInterval) return _last;
+
+        var exe = agyPath is { Length: > 0 } ? Environment.ExpandEnvironmentVariables(agyPath) : FindCli()
+                  ?? throw new InvalidOperationException("Antigravity CLI (agy) not found.");
+        using var p = Process.Start(CreateQuotaStartInfo(exe)) ?? throw new InvalidOperationException("Could not start agy.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(60));
         var stdout = p.StandardOutput.ReadToEndAsync(timeout.Token);

@@ -7,6 +7,22 @@ namespace AvaCodeStats.Core.Tests;
 public class AntigravityGrokTests
 {
     [Fact]
+    public void Quota_poll_hides_the_console_and_disables_the_updater_only_for_its_child()
+    {
+        const string flag = "AGY_CLI_DISABLE_AUTO_UPDATE";
+        var original = Environment.GetEnvironmentVariable(flag);
+
+        var start = AntigravityProvider.CreateQuotaStartInfo("agy.exe");
+
+        Assert.Equal(["-p", "/quota", "--output-format", "json"], start.ArgumentList);
+        Assert.False(start.UseShellExecute);
+        Assert.True(start.CreateNoWindow);
+        Assert.Equal(System.Diagnostics.ProcessWindowStyle.Hidden, start.WindowStyle);
+        Assert.Equal("true", start.Environment[flag]);
+        Assert.Equal(original, Environment.GetEnvironmentVariable(flag));
+    }
+
+    [Fact]
     public void Antigravity_quota_groups_become_limits()
     {
         // Shape of `agy -p "/quota" --output-format json` (trimmed).
