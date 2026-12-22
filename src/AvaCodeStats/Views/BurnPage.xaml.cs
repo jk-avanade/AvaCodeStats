@@ -91,8 +91,9 @@ public partial class BurnPage : UserControl, IPage
     private static string QuotaScope(SubscriptionKey key) => QuotaPrefix + key;
     private static bool IsGroup(string scope) => !scope.StartsWith(QuotaPrefix);
 
-    private sealed record Scope(string Id, string Label, bool IsGroup, int Level)
+    private sealed record Scope(string Id, string Label, bool IsGroup, int Level) : IKeyedRow
     {
+        public object RowKey => Id;
         public FontWeight Weight => IsGroup ? FontWeights.SemiBold : FontWeights.Normal;
         public Thickness Indent => new(Level * 18, 0, 0, 0);
         public override string ToString() => Label;
