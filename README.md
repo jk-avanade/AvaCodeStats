@@ -10,20 +10,25 @@ A Windows tray app that tracks AI coding subscriptions, shows whether you are bu
 - **Click** the ring for the summary popup: the tray profile's quotas at a glance, with a profile switch. **Double-click** for the dashboard, **right-click** for the menu.
 - **Alerts**: a notification once per period when a quota passes the heads-up (75%) and critical (90%) levels, and when it goes far over pace. Set the levels in Settings.
 - **Dashboard** (WPF, Fluent theme with Mica; light, dark or system; Default or Avanade brand):
-  - **Limits**: every quota as a bar. The fill shows what's left, the hatching shows what's used, and the tick shows where the fill would end at an even pace. Click a quota to open its burn view; Back returns to the same place.
+  - **Limits**: every quota as a bar. The fill shows what's left, the hatching shows what's used, and the tick shows where the fill would end at an even pace. Click a quota to open its burn view; Back returns to the same place. The star beside a quota puts it in the Starred profile.
   - **Burn**: every quota in the profile at once, one subscription's quotas, or one quota. Several quotas show how many are over pace, each quota's share used over 24 hours to 90 days (up to the whole quota, 100%), what runs out before its reset, and a table of every quota with its pace and burn in the range (click a row for its detail). One quota shows pace cards, the cumulative burn against the even-pace line with a projection, the daily burn against the daily allowance, and a history of earlier periods.
   - **Pace**: the same choice of quotas, as how far each one is over (+) or under (−) an even pace over time: the share used minus the share of the period gone, from −100% to +100%. Over pace is shaded amber, deepening to red towards +100%, and under pace green. Between readings the line falls as time passes, and it starts again from 0 at each reset. It also shows the quotas furthest over and under pace, the average now and over the range, and a table with a bar either side of even pace.
   - **Weekly+** (on Burn and Pace) leaves out the 5-hour and daily windows, whose sawtooth hides the weekly and monthly trend; **All** shows them too.
   - **Cost / Tokens**: Claude Code, Codex, GitHub Copilot and Antigravity usage from their logs on this PC. It covers the past 24 hours, 7, 30 or 90 days, split by tool and model, plus cache savings and a breakdown by day. Cost is an API list-price estimate. Claude, Codex and Copilot have their own colours in the charts and other tools are a dashed grey, because a line chart can't keep a fourth colour apart from the other three.
   - **Settings**: theme and brand, tray profile and quota, alert levels, which profile each subscription belongs to, polling interval.
-  - **Keyboard**: Tab reaches every quota and Enter opens it, Alt+Left goes back, Ctrl+1 to Ctrl+6 open the pages, and F5 refreshes.
-- **Profiles**: Work, Personal, or All. The dashboard and the tray each have their own (switch at the top of the dashboard, in the popup, or in the tray menu).
+  - **Keyboard**: Tab reaches every quota and Enter opens it, the left arrow moves on to its star and Space sets it, Alt+Left goes back, Ctrl+1 to Ctrl+6 open the pages, and F5 refreshes.
+- **Profiles**: Starred, Work, Personal, or All. The dashboard and the tray each have their own (switch at the top of the dashboard, in the popup, or in the tray menu).
+- **Starred** holds the quotas you want to follow, one by one, from any subscription: say, the weekly ones without their 5-hour windows. Star them on the Limits page or in a quota's burn view. The tray ring, the popup, Limits, Burn and Pace can show just those; Cost and Tokens then show the subscriptions they belong to.
 
 ## Screenshots
 
 | Limits: every quota, grouped by subscription | Tray popup |
 |---|---|
 | <img src="docs/screenshots/limits.png" alt="Limits page" width="620"> | <img src="docs/screenshots/popup.png" alt="Tray summary popup" width="250"> |
+
+| Starred: only the quotas you follow | Starred in the tray popup |
+|---|---|
+| <img src="docs/screenshots/starred.png" alt="Limits page with the Starred profile" width="620"> | <img src="docs/screenshots/popup-starred.png" alt="Tray summary popup with the Starred profile" width="250"> |
 
 | Burn: all quotas, or one subscription's | Burn: one quota against an even pace |
 |---|---|
@@ -56,7 +61,7 @@ Most settings are in the dashboard's **Settings** page. Everything is also in `s
 ```jsonc
 {
   "pollMinutes": 5,
-  "activeProfile": "work",              // dashboard: work | personal | unified
+  "activeProfile": "work",              // dashboard: starred | work | personal | unified
   "trayProfile": "work",                // tray ring and popup
   "themeMode": "system",                // system | light | dark
   "brand": "default",                   // default | avanade
@@ -70,6 +75,7 @@ Most settings are in the dashboard's **Settings** page. Everything is also in `s
     { "provider": "claude-code",    "account": "default",    "profile": "personal" },   // "path": other Claude home
     { "provider": "codex",          "account": "default",    "profile": "personal" }    // "path": other CODEX_HOME
   ],
+  "starred": [ "codex:default:primary_10080", "claude-code:default:weekly_all" ],   // or use the stars on the Limits page
   "trayKeys": { "work": "github-copilot:jk-avanade:chat" },   // or pick from the tray menu
   "pricing": [                                              // USD per million tokens; longest prefix wins
     { "model": "grok-4.7", "input": 2, "output": 6, "cacheRead": 0.5 }
