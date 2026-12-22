@@ -98,10 +98,10 @@
                         </ItemsControl>
                     </StackPanel>
                     <Border Grid.Column="1" Style="{StaticResource Card}" Padding="18,14,18,10">
-                        <StackPanel>
-                            <TextBlock x:Name="OvChartTitle" Text="Used over time" Style="{StaticResource BodyStrong}" Margin="4,0,0,4" />
-                            <c:ChartView x:Name="OvChart" Height="320" Margin="0,6,0,0" />
-                        </StackPanel>
+                        <DockPanel>
+                            <TextBlock x:Name="OvChartTitle" DockPanel.Dock="Top" Text="Used over time" Style="{StaticResource BodyStrong}" Margin="4,0,0,4" />
+                            <c:ChartView x:Name="OvChart" MinHeight="320" Margin="0,6,0,0" />
+                        </DockPanel>
                     </Border>
                 </Grid>
 

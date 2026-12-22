@@ -55,10 +55,10 @@
                     </ItemsControl>
                 </StackPanel>
                 <Border Grid.Column="1" Style="{StaticResource Card}" Padding="18,14,18,10">
-                    <StackPanel>
-                        <TextBlock x:Name="ChartTitle" Style="{StaticResource BodyStrong}" Margin="4,0,0,4" />
-                        <c:ChartView x:Name="Chart" Height="290" Margin="0,6,0,0" />
-                    </StackPanel>
+                    <DockPanel>
+                        <TextBlock x:Name="ChartTitle" DockPanel.Dock="Top" Style="{StaticResource BodyStrong}" Margin="4,0,0,4" />
+                        <c:ChartView x:Name="Chart" MinHeight="290" Margin="0,6,0,0" />
+                    </DockPanel>
                 </Border>
             </Grid>
 

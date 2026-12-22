@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using AvaCodeStats.Core;
@@ -81,7 +82,6 @@ internal sealed class ChartView : FrameworkElement
 
     public ChartView()
     {
-        ClipToBounds = true;
         AddVisualChild(_hover);
         Loaded += (_, _) => ThemeService.Changed += InvalidateVisual;
         Unloaded += (_, _) => ThemeService.Changed -= InvalidateVisual;
@@ -128,8 +128,11 @@ internal sealed class ChartView : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, ActualWidth, ActualHeight)); // hit-testable for hover
+        var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
+        dc.PushClip(new RectangleGeometry(bounds)); // not ClipToBounds, which would cut off the hover box too
+        dc.DrawRectangle(Brushes.Transparent, null, bounds); // hit-testable for hover
         if (_model is { } m && CanDraw) Draw(dc, m, ThemeService.Current);
+        dc.Pop();
         Hover(_mouse);
     }
 
@@ -145,7 +148,8 @@ internal sealed class ChartView : FrameworkElement
         // The legend wraps onto more rows when the series don't fit on one.
         var left = labelWidth + 14;
         var legend = LayoutLegend(m, p, left, ActualWidth - 12);
-        var legendHeight = LegendHeight + (legend.Count == 0 ? 0 : legend.Max(l => l.row)) * LegendRow;
+        // Without a legend, only the room that a label above the top line needs.
+        var legendHeight = legend.Count == 0 ? 10 : LegendHeight + legend.Max(l => l.row) * LegendRow;
         _plot = new Rect(left, legendHeight + 10, Math.Max(10, ActualWidth - left - 12), Math.Max(10, ActualHeight - legendHeight - 10 - 30));
 
         DrawLegend(dc, legend);
@@ -427,8 +431,11 @@ internal sealed class ChartView : FrameworkElement
         var lines = rows.Select(r => (r, name: Text(r.name, 12.5, p.TextSecondary), value: Text(r.value, 12.5, p.Text, bold: true))).ToList();
         var width = Math.Max(title.Width, lines.Max(l => 18 + l.name.Width + 16 + l.value.Width)) + 24;
         var height = 12 + title.Height + 6 + lines.Sum(l => l.name.Height + 3) + 8;
-        var bx = px + 14 + width > _plot.Right ? px - 14 - width : px + 14;
+        // Right of the guide, or left where that doesn't fit: there it can lie over what is beside the chart, up to the page's edge.
+        var bx = px + 14 + width > _plot.Right ? Math.Max(px - 14 - width, 1 - RoomOnTheLeft()) : px + 14;
+        // Within the plot, or within the chart when there are many rows.
         var by = Math.Clamp(mouse.Y - height / 2, _plot.Top, Math.Max(_plot.Top, _plot.Bottom - height));
+        by = Math.Max(1, Math.Min(by, ActualHeight - height - 3));
         var rect = new Rect(bx, by, width, height);
 
         dc.DrawRoundedRectangle(ThemeService.Brush(Color.FromArgb(40, 0, 0, 0)), null, new Rect(rect.X + 1, rect.Y + 2, rect.Width, rect.Height), 7, 7);
@@ -443,5 +450,13 @@ internal sealed class ChartView : FrameworkElement
             dc.DrawText(value, new Point(rect.Right - 12 - value.Width, yy));
             yy += name.Height + 3;
         }
+    }
+
+    /// <summary>How far the page goes on to the left of the chart.</summary>
+    private double RoomOnTheLeft()
+    {
+        DependencyObject? page = this;
+        while (page is not (null or ScrollContentPresenter)) page = VisualTreeHelper.GetParent(page);
+        return page is Visual v ? TransformToAncestor(v).Transform(new Point()).X : 0;
     }
 }
