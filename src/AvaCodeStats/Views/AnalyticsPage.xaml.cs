@@ -90,7 +90,8 @@ public partial class AnalyticsPage : UserControl, IPage
         var now = DateTimeOffset.Now;
         if (range == "24h") return (now.AddHours(-24), now.AddMinutes(1), TimeSpan.FromHours(1));
         var days = range switch { "7d" => 7, "90d" => 90, _ => 30 };
-        return (new DateTimeOffset(now.Date.AddDays(-(days - 1)), now.Offset), now.AddMinutes(1), TimeSpan.FromDays(1));
+        // To the end of today, so that the page asks for the same all day.
+        return (new DateTimeOffset(now.Date.AddDays(-(days - 1)), now.Offset), new DateTimeOffset(now.Date.AddDays(1)), TimeSpan.FromDays(1));
     }
 
     private sealed record ProviderRow(string Name, string Sessions, string Value, string Detail, Brush Dot);
