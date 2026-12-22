@@ -101,7 +101,7 @@ public partial class SummaryPopup : Window
             .ToList();
         InPlace.SetItems(Groups, LimitGroup.From(items, s, s.TrayProfile == Profiles.Unified, s.CollapsedTrayGroups));
         Empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Text = $"No limits{Profiles.In(s.TrayProfile)} yet.";
+        Empty.Text = _idle > 0 ? $"Nothing used yet{Profiles.In(s.TrayProfile)}." : _host.NothingYet("limits", s.TrayProfile);
         UpdateStatus();
     }
 

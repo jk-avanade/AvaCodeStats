@@ -143,7 +143,7 @@ public partial class BurnPage : UserControl, IPage
             Empty.Visibility = Visibility.Visible;
             Empty.Text = totalCount > 0 && s.HideShortWindows
                 ? $"No weekly or monthly quotas{Profiles.In(s.ActiveProfile)}. Switch from Weekly+ to All to see shorter windows."
-                : $"No quotas{Profiles.In(s.ActiveProfile)} yet.";
+                : _host.NothingYet("quotas", s.ActiveProfile);
             Plan.Text = "";
         }
     }

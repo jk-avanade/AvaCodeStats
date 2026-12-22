@@ -76,6 +76,15 @@ internal sealed class AppHost : IDisposable
             where error is not null
             select $"{ProviderFactory.DisplayName(s.Provider)}: {error}"];
 
+    /// <summary>What a page says when a profile has nothing to show: what went wrong, or else where to choose what to track.</summary>
+    public string NothingYet(string what, string profile)
+    {
+        var errors = Errors(profile);
+        return $"No {what}{Profiles.In(profile)} yet." + (errors.Count > 0
+            ? "\n" + string.Join('\n', errors)
+            : " Choose what to track, and in which profile, in Settings.");
+    }
+
     /// <summary>Saves settings and updates everything that depends on them.</summary>
     public void SaveSettings(bool providersChanged = false, bool themeChanged = false)
     {

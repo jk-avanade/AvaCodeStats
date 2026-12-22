@@ -27,9 +27,7 @@ public partial class LimitsPage : UserControl, IPage
 
         Legend.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var errors = _host.Errors(s.ActiveProfile);
-        Empty.Text = $"No limits{Profiles.In(s.ActiveProfile)} yet. "
-                     + (errors.Count > 0 ? string.Join("  ", errors) : "Choose what to track, and in which profile, in Settings.");
+        Empty.Text = _host.NothingYet("limits", s.ActiveProfile);
     }
 
     private void OnGroupClick(object sender, RoutedEventArgs e)
