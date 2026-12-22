@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using AvaCodeStats.Controls;
 using AvaCodeStats.Core;
@@ -17,15 +16,23 @@ namespace AvaCodeStats.Views;
 public partial class BurnPage : UserControl, IPage
 {
     private const string AllScope = "all";
+    private const string QuotaPrefix = "quota:";
 
     private readonly AppHost _host;
     private readonly bool _pace;
     /// <summary>"all", "sub:provider:account" or "quota:provider:account:metric".</summary>
     private string _scope = AllScope;
+    /// <summary>What Back shows: the scope with several quotas seen last, and how far down it was.</summary>
+    private string _overview = AllScope;
+    private double _overviewOffset;
+    /// <summary>Where Back goes instead when the quota was opened from another page.</summary>
+    private Action? _return;
     private string _range = "30d";
     private UsageSnapshot? _quota;
     private bool _filling;
     private int _version;
+    /// <summary>The overview being filled in, which reads the history in the background.</summary>
+    private Task _drawing = Task.CompletedTask;
 
     internal BurnPage(AppHost host, bool pace = false)
     {
@@ -37,10 +44,16 @@ public partial class BurnPage : UserControl, IPage
 
     public string Title => _pace ? "Pace" : "Burn";
 
-    /// <summary>Picks the quota that the next refresh shows.</summary>
-    internal void Select(SubscriptionKey key)
+    /// <summary>
+    /// Picks the quota that the next refresh shows, from the top of the page. <paramref name="cameFrom"/> takes Back to
+    /// the page it was opened from; without it, Back goes to this page's overview.
+    /// </summary>
+    internal void Select(SubscriptionKey key, Action? cameFrom = null)
     {
+        if (IsGroup(_scope)) _overviewOffset = Scroller.VerticalOffset;
+        _return = cameFrom;
         _scope = QuotaScope(key);
+        Scroller.ScrollToTop();
         if (_host.Settings.HideShortWindows
             && _host.Collector.Latest.TryGetValue(key, out var snap)
             && !IsLongWindow(snap))
@@ -74,7 +87,8 @@ public partial class BurnPage : UserControl, IPage
             if ((string)r.Tag == range) r.IsChecked = true;
     }
 
-    private static string QuotaScope(SubscriptionKey key) => $"quota:{key}";
+    private static string QuotaScope(SubscriptionKey key) => QuotaPrefix + key;
+    private static bool IsGroup(string scope) => !scope.StartsWith(QuotaPrefix);
 
     private sealed record Scope(string Id, string Label, bool IsGroup, int Level)
     {
@@ -121,7 +135,7 @@ public partial class BurnPage : UserControl, IPage
         else
         {
             _version++;
-            Body.Visibility = Overview.Visibility = RangeHost.Visibility = Visibility.Collapsed;
+            Back.Visibility = Body.Visibility = Overview.Visibility = RangeHost.Visibility = Visibility.Collapsed;
             WindowFilterHost.Visibility = totalCount > 0 ? Visibility.Visible : Visibility.Collapsed;
             Empty.Visibility = Visibility.Visible;
             Empty.Text = totalCount > 0 && s.HideShortWindows
@@ -134,8 +148,10 @@ public partial class BurnPage : UserControl, IPage
     private void Show(string scope, IReadOnlyList<LimitItem> items)
     {
         _scope = scope;
+        if (IsGroup(scope)) _overview = scope;
+        Back.Visibility = !IsGroup(scope) && (items.Count > 1 || _return is not null) ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = Visibility.Collapsed;
-        if (!_pace && scope.StartsWith("quota:") && items.FirstOrDefault(i => QuotaScope(i.Key) == scope) is { } one)
+        if (!_pace && !IsGroup(scope) && items.FirstOrDefault(i => QuotaScope(i.Key) == scope) is { } one)
         {
             _version++; // drop an overview still loading
             _quota = one.Snapshot;
@@ -150,13 +166,43 @@ public partial class BurnPage : UserControl, IPage
         if (selected.Count == 0) selected = items.ToList();
         Body.Visibility = Plan.Visibility = Visibility.Collapsed;
         Overview.Visibility = RangeHost.Visibility = WindowFilterHost.Visibility = Visibility.Visible;
-        DrawOverview(selected, single: scope != AllScope);
+        _drawing = DrawOverviewAsync(selected, single: scope != AllScope);
     }
 
     private void OnPick(object sender, SelectionChangedEventArgs e)
     {
         if (_filling || Picker.SelectedItem is not Scope scope) return;
+        _return = null;
+        _overviewOffset = 0;
         Show(scope.Id, FilteredItems(out _));
+    }
+
+    private void OnBack(object sender, RoutedEventArgs e) => GoBack();
+
+    internal bool CanGoBack => Back.IsVisible;
+
+    /// <summary>From one quota to where it was opened: the overview as it was, with the keyboard on the quota's row, or another page.</summary>
+    internal async void GoBack()
+    {
+        var quota = _scope[QuotaPrefix.Length..];
+        _scope = _overview;
+        if (_return is { } cameFrom)
+        {
+            _return = null;
+            cameFrom();
+            return;
+        }
+        Refresh();
+        Restore(); // at once on Burn, whose table is still there; Pace fills its table in again first
+        await _drawing;
+        if (IsGroup(_scope)) Restore();
+
+        void Restore()
+        {
+            UpdateLayout();
+            Scroller.ScrollToVerticalOffset(_overviewOffset);
+            if (!OvRows.FocusRow(quota)) Picker.Focus();
+        }
     }
 
     private void OnWindowFilter(object sender, RoutedEventArgs e)
@@ -180,11 +226,12 @@ public partial class BurnPage : UserControl, IPage
         if (IsLoaded && _quota is { } q) Draw(q);
     }
 
-    private void OnRowClick(object sender, MouseButtonEventArgs e)
+    private void OnRowClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: QuotaRow row }) return;
         Select(row.Key);
         Refresh();
+        Back.Focus();
     }
 
     // ---------- several quotas ----------
@@ -193,7 +240,7 @@ public partial class BurnPage : UserControl, IPage
 
     /// <summary>A quota in the table. Diverging (Pace): the bar shows <paramref name="Value"/> from -1 to +1 around a centre line.</summary>
     private sealed record QuotaRow(int Rank, string Name, string Sub, Brush Dot, string Left, string PaceGlyph, string Pace, Brush PaceBrush,
-        string Burned, string Resets, string ResetTip, Brush Bar, double Value, bool Diverging, SubscriptionKey Key)
+        string Burned, string Resets, string ResetTip, Brush Bar, double Value, bool Diverging, SubscriptionKey Key, string Description)
     {
         private static GridLength Star(double v) => new(Math.Max(0.0001, v), GridUnitType.Star);
         public GridLength UsedLength => Star(Math.Max(0.002, Value));
@@ -217,7 +264,7 @@ public partial class BurnPage : UserControl, IPage
 
     private static bool IsOver(PaceStatus s) => s is PaceStatus.SlightlyOver or PaceStatus.FarOver or PaceStatus.Exhausted;
 
-    private async void DrawOverview(List<LimitItem> items, bool single)
+    private async Task DrawOverviewAsync(List<LimitItem> items, bool single)
     {
         try
         {
@@ -369,7 +416,7 @@ public partial class BurnPage : UserControl, IPage
                 _pace ? (average[i] is { } a ? Fmt.Signed(a) : "–") : $"{burned[i] * 100:0.#}%",
                 Fmt.Countdown(it.Snapshot.PeriodEndUtc - nowUtc), it.ResetTooltip,
                 _pace ? it.StatusBrush : ThemeService.Brush(color[i], 200),
-                _pace ? Ahead(i) : Math.Clamp(it.Snapshot.UsedFraction, 0, 1), _pace, it.Key);
+                _pace ? Ahead(i) : Math.Clamp(it.Snapshot.UsedFraction, 0, 1), _pace, it.Key, it.Description);
         }).ToList());
     }
 

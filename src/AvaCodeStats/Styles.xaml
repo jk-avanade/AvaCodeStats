@@ -49,6 +49,17 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
+    <!-- Keyboard focus on the app's own controls. WPF's default, a black dotted line, can't be seen in the dark theme. -->
+    <Style x:Key="FocusRing">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle RadiusX="5" RadiusY="5" StrokeThickness="2" Stroke="{DynamicResource FocusStrokeColorOuterBrush}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Cards -->
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
@@ -57,27 +68,34 @@
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="Padding" Value="20" />
     </Style>
-    <Style x:Key="ClickableCard" TargetType="Border" BasedOn="{StaticResource Card}">
+
+    <!-- One quota row: a button, so the keyboard and screen readers reach it, that looks like its content. The item has
+         the row in words (Description) and its id (Key). -->
+    <Style x:Key="ClickableRow" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
         <Setter Property="Cursor" Value="Hand" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
-            </Trigger>
-        </Style.Triggers>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Description}" />
+        <Setter Property="AutomationProperties.AutomationId" Value="{Binding Key}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bg" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
-    <!-- One quota row inside a group card (Card with small padding). -->
-    <Style x:Key="ClickableRow" TargetType="Border">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="CornerRadius" Value="5" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-            </Trigger>
-        </Style.Triggers>
-    </Style>
     <!-- Hairline between rows of a group card; hidden above the first row (LimitItem.IsFirst). -->
     <Style x:Key="RowDivider" TargetType="Rectangle">
         <Setter Property="Height" Value="1" />
@@ -90,24 +108,10 @@
     </Style>
 
     <!-- Header of a group card (LimitGroup): folds the card when it has more than one quota. -->
-    <Style x:Key="GroupHeader" TargetType="Border">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="CornerRadius" Value="5" />
-        <Setter Property="Cursor" Value="Hand" />
+    <Style x:Key="GroupHeader" TargetType="Button" BasedOn="{StaticResource ClickableRow}">
+        <Setter Property="IsEnabled" Value="{Binding CanCollapse}" />
         <Setter Property="ToolTip" Value="{Binding ToggleTip}" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding CanCollapse}" Value="False">
-                <Setter Property="Cursor" Value="Arrow" />
-                <Setter Property="ToolTip" Value="{x:Null}" />
-            </DataTrigger>
-            <MultiDataTrigger>
-                <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
-                    <Condition Binding="{Binding CanCollapse}" Value="True" />
-                </MultiDataTrigger.Conditions>
-                <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-            </MultiDataTrigger>
-        </Style.Triggers>
+        <Setter Property="AutomationProperties.AutomationId" Value="{Binding Key, StringFormat=group:{0}}" />
     </Style>
     <Style x:Key="GroupChevron" TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
         <Setter Property="Text" Value="{Binding Chevron}" />
@@ -121,7 +125,8 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Segmented control: RadioButtons in a SegmentedHost. -->
+    <!-- Segmented control: RadioButtons in a SegmentedHost. Tab stops once, at the chosen one (it has the lowest TabIndex);
+         the arrow keys move on from there and Space or Enter chooses. The navigation rail works the same way. -->
     <Style x:Key="SegmentedHost" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
@@ -129,11 +134,15 @@
         <Setter Property="CornerRadius" Value="6" />
         <Setter Property="Padding" Value="2" />
         <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+        <Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Contained" />
     </Style>
     <Style x:Key="Segment" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="KeyboardNavigation.AcceptsReturn" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
@@ -148,6 +157,7 @@
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource ControlFillColorInputActiveBrush}" />
                             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
                             <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter Property="TabIndex" Value="0" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -161,6 +171,8 @@
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Height" Value="40" />
         <Setter Property="Margin" Value="4,2" />
+        <Setter Property="KeyboardNavigation.AcceptsReturn" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
@@ -181,6 +193,7 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                             <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                            <Setter Property="TabIndex" Value="0" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -194,6 +207,7 @@
         <Setter Property="Width" Value="36" />
         <Setter Property="Height" Value="36" />
         <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">

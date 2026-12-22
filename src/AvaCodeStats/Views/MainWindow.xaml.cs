@@ -1,7 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
+using AvaCodeStats.Controls;
 using AvaCodeStats.Core;
 using AvaCodeStats.Theming;
 using AvaCodeStats.Tray;
@@ -24,6 +26,7 @@ public partial class MainWindow : Window
     private IPage? _current;
     internal IPage? CurrentPage => _current;
     private bool _syncing;
+    private bool _refreshing;
 
     internal MainWindow(AppHost host)
     {
@@ -61,30 +64,49 @@ public partial class MainWindow : Window
         };
     }
 
+    /// <summary>The pages in the order of the navigation rail, which is also their number on the keyboard.</summary>
+    private (string Page, RadioButton Button)[] Rail =>
+        [("limits", NavLimits), ("burn", NavBurn), ("pace", NavPace), ("cost", NavCost), ("tokens", NavTokens), ("settings", NavSettings)];
+
     internal void Navigate(string page)
     {
-        RadioButton nav = page switch
-        {
-            "burn" => NavBurn,
-            "pace" => NavPace,
-            "cost" => NavCost,
-            "tokens" => NavTokens,
-            "settings" => NavSettings,
-            _ => NavLimits,
-        };
-        if (nav.IsChecked == true) Show(page); else nav.IsChecked = true;
+        var (name, button) = Rail.FirstOrDefault(r => r.Page == page, Rail[0]);
+        if (button.IsChecked == true) Show(name); else button.IsChecked = true;
     }
 
-    internal void ShowBurn(SubscriptionKey key)
+    /// <summary>Opens one quota's burn. From the Limits page, Back returns to the quota's row there.</summary>
+    internal void ShowBurn(SubscriptionKey key, bool fromLimits = false)
     {
-        ((BurnPage)Page("burn")).Select(key);
+        var burn = (BurnPage)Page("burn");
+        burn.Select(key, fromLimits ? () => BackToLimits(key) : null);
         Navigate("burn");
+        UpdateLayout(); // puts the page in the window: only there can its controls have the keyboard
+        burn.Back.Focus();
     }
 
-    private void OnNav(object sender, RoutedEventArgs e)
+    private void BackToLimits(SubscriptionKey key)
     {
-        var page = sender == NavBurn ? "burn" : sender == NavPace ? "pace" : sender == NavCost ? "cost" : sender == NavTokens ? "tokens" : sender == NavSettings ? "settings" : "limits";
-        Show(page);
+        Navigate("limits");
+        UpdateLayout();
+        Host.FocusRow(key.ToString());
+    }
+
+    private void OnNav(object sender, RoutedEventArgs e) => Show(Rail.First(r => r.Button == sender).Page);
+
+    private void OnCanGoBack(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _current is BurnPage { CanGoBack: true };
+    private void OnGoBack(object sender, ExecutedRoutedEventArgs e) => (_current as BurnPage)?.GoBack();
+
+    /// <summary>Ctrl+1 to Ctrl+6 open the pages.</summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || Keyboard.Modifiers != ModifierKeys.Control) return;
+        var number = e.Key is >= Key.D1 and <= Key.D9 ? e.Key - Key.D1 : e.Key is >= Key.NumPad1 and <= Key.NumPad9 ? e.Key - Key.NumPad1 : -1;
+        if (number < 0 || number >= Rail.Length) return;
+        var (page, button) = Rail[number];
+        Navigate(page);
+        button.Focus();
+        e.Handled = true;
     }
 
     private IPage Page(string name)
@@ -147,9 +169,14 @@ public partial class MainWindow : Window
 
     private async void OnRefresh(object sender, RoutedEventArgs e)
     {
-        RefreshButton.IsEnabled = false;
-        await _host.RefreshAsync();
-        RefreshButton.IsEnabled = true;
+        _refreshing = true;
+        UpdateStatus();
+        try { await _host.RefreshAsync(); }
+        finally
+        {
+            _refreshing = false;
+            UpdateStatus();
+        }
     }
 
     private void UpdateStatus()
@@ -159,7 +186,8 @@ public partial class MainWindow : Window
             .Where(e => e.Key.Split(':') is [var p, var a] && (_current?.UsesProfile != true || s.InActiveProfile(p, a)))
             .Select(e => $"{ProviderFactory.DisplayName(e.Key.Split(':')[0])}: {e.Value}")
             .ToList();
-        var updated = _host.Collector.LastCollectedUtc is { } t ? $"Updated {t.ToLocalTime():HH:mm}" : "Refreshing…";
+        RefreshButton.Opacity = _refreshing ? 0.4 : 1; // dimmed, not disabled: that would take the keyboard from it
+        var updated = !_refreshing && _host.Collector.LastCollectedUtc is { } t ? $"Updated {t.ToLocalTime():HH:mm}" : "Refreshing…";
         Status.Text = errors.Count > 0 ? $"{updated}  ·  {string.Join("  ·  ", errors)}" : updated;
         Status.Foreground = errors.Count > 0
             ? (System.Windows.Media.Brush)FindResource("StatusWarnBrush")

@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using AvaCodeStats.Controls;
 using AvaCodeStats.Core;
 using AvaCodeStats.Views;
 
@@ -177,7 +178,7 @@ internal static class Screenshots
                 pace.ShowScope("all");
                 await Take(main, name, Overview(pace));
             }
-            if (Find<ScrollViewer>(pace) is { } sv)
+            if (pace.Descendants<ScrollViewer>().FirstOrDefault() is { } sv)
             {
                 sv.ScrollToVerticalOffset(pace.OvRows.TransformToAncestor(sv).Transform(new Point()).Y - 60);
                 sv.UpdateLayout();
@@ -246,7 +247,7 @@ internal static class Screenshots
         {
             await Task.Delay(400);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            if (Find<ScrollViewer>(page) is not { ViewportHeight: > 0 } sv) return;
+            if (page.Descendants<ScrollViewer>().FirstOrDefault() is not { ViewportHeight: > 0 } sv) return;
             // Pages load their data in the background: wait until the content's height holds still between two looks.
             if (seen is not { } last || Math.Abs(last - sv.ExtentHeight) > 0.5)
             {
@@ -293,17 +294,6 @@ internal static class Screenshots
                 window.Height = height;
             });
         };
-    }
-
-    private static T? Find<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T found) return found;
-            if (Find<T>(child) is { } deeper) return deeper;
-        }
-        return null;
     }
 
     private static async Task RenderAsync(Window window, string path, int settle = 800, double scale = Scale)

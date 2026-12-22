@@ -5,6 +5,10 @@
         Title="AvaCodeStats summary" Width="380" SizeToContent="Height"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         ShowActivated="True" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+    <Window.CommandBindings>
+        <!-- F5 -->
+        <CommandBinding Command="NavigationCommands.Refresh" Executed="OnRefresh" />
+    </Window.CommandBindings>
     <Border BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
         <!-- Header and footer stay put; the list scrolls when the window hits its max height. -->
         <DockPanel>
@@ -25,7 +29,8 @@
                         <RadioButton x:Name="All" Style="{StaticResource Segment}" GroupName="PopupProfile" Content="All" Tag="unified" Checked="OnProfile" />
                     </StackPanel>
                 </Border>
-                <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE72C;" Margin="4,0,0,0" ToolTip="Refresh now" Click="OnRefresh" />
+                <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE72C;" Margin="4,0,0,0"
+                        ToolTip="Refresh now (F5)" AutomationProperties.Name="Refresh now" Click="OnRefresh" />
             </Grid>
 
             <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="16,10">
@@ -43,7 +48,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Margin="0,4,0,6">
-                                <Border Style="{StaticResource GroupHeader}" Margin="0,0,0,3" Padding="4,3,6,3" MouseLeftButtonUp="OnGroupClick">
+                                <Button Style="{StaticResource GroupHeader}" Margin="0,0,0,3" Padding="4,3,6,3" Click="OnGroupClick">
                                     <!-- The name wins over the plan: the plan trims first. -->
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -57,18 +62,17 @@
                                         <Ellipse Grid.Column="1" Width="8" Height="8" Fill="{Binding Dot}" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{Binding Name}" Style="{StaticResource BodyStrong}" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="3" Text="{Binding HiddenText}" Style="{StaticResource Caption}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="4" Text="{Binding Meta}" ToolTip="{Binding Meta}" Style="{StaticResource Caption}" Margin="12,0,0,0"
-                                                   HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="4" Text="{Binding Meta}" ToolTip="{Binding Meta}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource Caption}"
+                                                   Margin="12,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     </Grid>
-                                </Border>
+                                </Button>
                                 <Border Style="{StaticResource Card}" Padding="3" CornerRadius="6">
                                     <ItemsControl c:InPlace.Items="{Binding Rows}" Focusable="False">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <StackPanel>
                                                     <Rectangle Style="{StaticResource RowDivider}" Margin="8,1" />
-                                                    <Border Style="{StaticResource ClickableRow}" Padding="9,6" CornerRadius="4"
-                                                            MouseLeftButtonUp="OnItem" ToolTip="{Binding ResetTooltip}">
+                                                    <Button Style="{StaticResource ClickableRow}" Padding="9,6" Click="OnItem" ToolTip="{Binding ResetTooltip}">
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="Auto" SharedSizeGroup="Title" />
@@ -96,7 +100,7 @@
                                                                 <TextBlock Text="{Binding ResetText}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
                                                             </Grid>
                                                         </Grid>
-                                                    </Border>
+                                                    </Button>
                                                 </StackPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>

@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using AvaCodeStats.Controls;
 using AvaCodeStats.Core;
 
@@ -32,15 +31,15 @@ public partial class LimitsPage : UserControl, IPage
             : $"No limits in the {Profiles.Label(s.ActiveProfile)} profile yet. Assign subscriptions to it in Settings.";
     }
 
-    private void OnGroupClick(object sender, MouseButtonEventArgs e)
+    private void OnGroupClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: LimitGroup { CanCollapse: true } group }) return;
+        if (sender is not FrameworkElement { DataContext: LimitGroup group }) return;
         group.Toggle(_host.Settings.CollapsedGroups);
         _host.SaveSettings(); // raises Changed, which rebuilds the list
     }
 
-    private void OnCardClick(object sender, MouseButtonEventArgs e)
+    private void OnCardClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: LimitItem item }) _window.ShowBurn(item.Key);
+        if (sender is FrameworkElement { DataContext: LimitItem item }) _window.ShowBurn(item.Key, fromLimits: true);
     }
 }

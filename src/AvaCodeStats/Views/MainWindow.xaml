@@ -3,6 +3,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AvaCodeStats" Width="1240" Height="880" MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterScreen">
+    <Window.CommandBindings>
+        <!-- F5; and Alt+Left, Backspace or a mouse's back button. Ctrl+1 to Ctrl+6 are in OnKeyDown. -->
+        <CommandBinding Command="NavigationCommands.Refresh" Executed="OnRefresh" />
+        <CommandBinding Command="NavigationCommands.BrowseBack" CanExecute="OnCanGoBack" Executed="OnGoBack" />
+    </Window.CommandBindings>
+    <Window.InputBindings>
+        <KeyBinding Command="NavigationCommands.Refresh" Key="R" Modifiers="Control" />
+    </Window.InputBindings>
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="210" />
@@ -10,19 +18,19 @@
         </Grid.ColumnDefinitions>
 
         <!-- Navigation rail -->
-        <DockPanel Grid.Column="0" Margin="8,12,4,12">
+        <DockPanel Grid.Column="0" Margin="8,12,4,12" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained">
             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="14,4,0,20">
                 <Image x:Name="AppIcon" Width="20" Height="20" />
                 <TextBlock Text="AvaCodeStats" Style="{StaticResource BodyStrong}" Margin="10,0,0,0" VerticalAlignment="Center" />
             </StackPanel>
             <RadioButton x:Name="NavSettings" DockPanel.Dock="Bottom" Style="{StaticResource NavItem}" GroupName="Nav"
-                         Tag="&#xE713;" Content="Settings" Checked="OnNav" />
+                         Tag="&#xE713;" Content="Settings" ToolTip="Settings (Ctrl+6)" Checked="OnNav" />
             <StackPanel>
-                <RadioButton x:Name="NavLimits" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xEC4A;" Content="Limits" Checked="OnNav" />
-                <RadioButton x:Name="NavBurn" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE9D2;" Content="Burn" Checked="OnNav" />
-                <RadioButton x:Name="NavPace" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE916;" Content="Pace" Checked="OnNav" />
-                <RadioButton x:Name="NavCost" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE8C7;" Content="Cost" Checked="OnNav" />
-                <RadioButton x:Name="NavTokens" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE943;" Content="Tokens" Checked="OnNav" />
+                <RadioButton x:Name="NavLimits" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xEC4A;" Content="Limits" ToolTip="Limits (Ctrl+1)" Checked="OnNav" />
+                <RadioButton x:Name="NavBurn" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE9D2;" Content="Burn" ToolTip="Burn (Ctrl+2)" Checked="OnNav" />
+                <RadioButton x:Name="NavPace" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE916;" Content="Pace" ToolTip="Pace (Ctrl+3)" Checked="OnNav" />
+                <RadioButton x:Name="NavCost" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE8C7;" Content="Cost" ToolTip="Cost (Ctrl+4)" Checked="OnNav" />
+                <RadioButton x:Name="NavTokens" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE943;" Content="Tokens" ToolTip="Tokens (Ctrl+5)" Checked="OnNav" />
             </StackPanel>
         </DockPanel>
 
@@ -54,7 +62,7 @@
                             </StackPanel>
                         </Border>
                         <Button x:Name="RefreshButton" Style="{StaticResource IconButton}" Content="&#xE72C;" Margin="8,0,0,0"
-                                ToolTip="Refresh now" Click="OnRefresh" />
+                                ToolTip="Refresh now (F5)" AutomationProperties.Name="Refresh now" Click="OnRefresh" />
                     </StackPanel>
                 </Grid>
 

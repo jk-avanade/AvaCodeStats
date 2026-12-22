@@ -17,6 +17,10 @@ internal sealed class LimitItem(UsageSnapshot snapshot, PaceInfo pace, DateTimeO
     public string Title => Snapshot.MetricName;
     /// <summary>First row of its group's card: no divider above it.</summary>
     public bool IsFirst { get; set; }
+    /// <summary>The provider, with the account when it has several.</summary>
+    public string GroupName { get; set; } = ProviderFactory.DisplayName(snapshot.ProviderId);
+    /// <summary>The row in words, for screen readers.</summary>
+    public string Description => $"{GroupName}, {Title}: {LeftPercent} left, {PaceText}, {ResetText}";
     public double LeftFraction => 1 - Math.Clamp(Snapshot.UsedFraction, 0, 1);
     public double TimeLeftFraction => 1 - Pace.ElapsedFraction;
     public string LeftPercent => $"{LeftFraction * 100:0}%";
@@ -72,6 +76,7 @@ internal sealed class LimitGroup
         Items = items;
         CanCollapse = items.Count > 1;
         IsCollapsed = collapsed && CanCollapse;
+        foreach (var item in items) item.GroupName = Name;
         Rows = IsCollapsed ? [Worst(items)] : items;
         for (var i = 0; i < Rows.Count; i++) Rows[i].IsFirst = i == 0;
     }
@@ -89,6 +94,8 @@ internal sealed class LimitGroup
     public string Chevron => IsCollapsed ? Glyphs.ChevronRight : Glyphs.ChevronDown;
     public string ToggleTip => IsCollapsed ? $"Show all {Items.Count} limits" : "Show only the most pressing limit";
     public string HiddenText => IsCollapsed ? $"+{Items.Count - 1} more" : "";
+    /// <summary>The header in words, for screen readers.</summary>
+    public string Description => CanCollapse ? $"{Name}, {Items.Count} limits, {(IsCollapsed ? "folded" : "unfolded")}" : Name;
 
     /// <summary>The most pressing quota: worst pace, then least left, then soonest reset.</summary>
     internal static LimitItem Worst(IEnumerable<LimitItem> items) => items

@@ -18,6 +18,9 @@ public partial class SummaryPopup : Window
     private bool _syncing;
     /// <summary>Something changed while the popup was hidden.</summary>
     private bool _stale;
+    private bool _refreshing;
+    /// <summary>Quotas left out of the list.</summary>
+    private int _idle;
 
     internal SummaryPopup(AppHost host)
     {
@@ -90,7 +93,7 @@ public partial class SummaryPopup : Window
         var all = LimitItem.For(_host, s.TrayProfile);
         // Short windows nobody has touched (e.g. idle 5-hour limits) only add noise here.
         bool Idle(LimitItem i) => i.Snapshot.Used <= 0 && i.Snapshot.PeriodEndUtc - i.Snapshot.PeriodStartUtc < TimeSpan.FromDays(1);
-        var hidden = all.Count(Idle);
+        _idle = all.Count(Idle);
         // Worst first; grouping keeps that order, so the subscription with the worst quota comes first.
         var items = all.Where(i => !Idle(i))
             .OrderByDescending(i => AlertRules.Severity(i.Status))
@@ -98,10 +101,16 @@ public partial class SummaryPopup : Window
             .ToList();
         InPlace.SetItems(Groups, LimitGroup.From(items, s, s.TrayProfile == Profiles.Unified, s.CollapsedTrayGroups));
         Empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Updated.ToolTip = hidden > 0 ? "5-hour windows at 0% are hidden here; the Limits page shows everything." : null;
         Empty.Text = $"No limits in the {Profiles.Label(s.TrayProfile)} profile yet.";
-        Updated.Text = (_host.Collector.LastCollectedUtc is { } t ? $"Updated {t.ToLocalTime():HH:mm}" : "Refreshing…")
-                       + (hidden > 0 ? $"  ·  {hidden} idle hidden" : "");
+        UpdateStatus();
+    }
+
+    private void UpdateStatus()
+    {
+        RefreshButton.Opacity = _refreshing ? 0.4 : 1; // dimmed, not disabled: that would take the keyboard from it
+        Updated.Text = (!_refreshing && _host.Collector.LastCollectedUtc is { } t ? $"Updated {t.ToLocalTime():HH:mm}" : "Refreshing…")
+                       + (_idle > 0 ? $"  ·  {_idle} idle hidden" : "");
+        Updated.ToolTip = _idle > 0 ? "5-hour windows at 0% are hidden here; the Limits page shows everything." : null;
     }
 
     private void OnProfile(object sender, RoutedEventArgs e)
@@ -113,19 +122,24 @@ public partial class SummaryPopup : Window
 
     private async void OnRefresh(object sender, RoutedEventArgs e)
     {
-        RefreshButton.IsEnabled = false;
-        await _host.RefreshAsync();
-        RefreshButton.IsEnabled = true;
+        _refreshing = true;
+        UpdateStatus();
+        try { await _host.RefreshAsync(); }
+        finally
+        {
+            _refreshing = false;
+            UpdateStatus();
+        }
     }
 
-    private void OnGroupClick(object sender, MouseButtonEventArgs e)
+    private void OnGroupClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: LimitGroup { CanCollapse: true } group }) return;
+        if (sender is not FrameworkElement { DataContext: LimitGroup group }) return;
         group.Toggle(_host.Settings.CollapsedTrayGroups);
         _host.SaveSettings(); // raises Changed, which rebuilds the list
     }
 
-    private void OnItem(object sender, MouseButtonEventArgs e)
+    private void OnItem(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: LimitItem item }) _host.ShowDashboard(quota: item.Key);
     }
