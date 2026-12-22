@@ -482,13 +482,17 @@ class Film:
             self.t += seconds
 
     def point(self, part, at=(0.5, 0.5), seconds=None, hover=True, wait=True):
-        """The pointer goes to a control, or to the start of a clip that was filmed with it."""
+        """The pointer goes to a control, or to the start of a clip that was filmed with it. On its way out of a chart, the box
+        with the values goes away."""
         self._leave()
+        left = f"{self.sheet.shown(self.t)[0]}-left"
         if part in self.sheet.reel.clips:
             goal = self.sheet.spot((*self.sheet.reel.frame(part, 0)["Pointer"], 0, 0), self.t)
         else:
             goal = self.sheet.spot(part, self.t, at)
-        self.move(goal, seconds, wait)
+        seconds = self.move(goal, seconds, wait)
+        if left in self.sheet.reel.clips:
+            self.sheet.cut(self.t - seconds / 2 if wait else self.t + seconds / 2, left, fade=0.1)
         if hover and isinstance(part, str) and ":" in part:  # rows light up under the pointer, as they do in the app
             clip, i, *_ = self.sheet.shown(self.t)
             self.sheet.hovers.append([self.t - 0.08, math.inf, self.sheet.reel.frame(clip, i)["Parts"][part]])
@@ -501,6 +505,7 @@ class Film:
         self.arcs.append((self.t, seconds, np.array([goal[1] - here[1], here[0] - goal[0]]) * 0.05))
         if wait:
             self.t += seconds
+        return seconds
 
     def _leave(self):
         for hover in self.sheet.hovers if self.sheet else []:

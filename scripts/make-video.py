@@ -78,11 +78,13 @@ def taskbar():
     return Picture.of(image)
 
 
-def corner(out, t, left):
-    """The taskbar with the ring in its tray."""
-    y = 90 * (1 - ease_out(t / 0.45)) + 90 * ease(1 - left / 0.3)
-    taskbar().draw(out, W - 1240, H - 48 * BAR + y)
-    draw_ring(out, 1, TRAY[0], TRAY[1] + y, 17 * BAR)
+def corner(used=lambda t: 1):
+    """The taskbar with the ring in its tray, which shows this much used."""
+    def draw(out, t, left):
+        y = 90 * (1 - ease_out(t / 0.45)) + 90 * ease(1 - left / 0.3)
+        taskbar().draw(out, W - 1240, H - 48 * BAR + y)
+        draw_ring(out, used(t), TRAY[0], TRAY[1] + y, 17 * BAR)
+    return draw
 
 
 # ---------- scenes ----------
@@ -151,18 +153,22 @@ def ring(film):
         out[:] = cv2.addWeighted(out, 1 - alpha, ink, alpha, 0) if alpha < 1 else ink
         write(out, words, SEMI, 32, b[0] + (14 if anchor == "left" else -14 if anchor == "right" else 0), b[1] + (26 if anchor == "middle" else 0), alpha=alpha, anchor=anchor)
 
+    def now(t):
+        """What it shows: down to nothing, then under pace, then over."""
+        share = lerp(used, 0, ease(span(t, 0, 0.5)))
+        share = lerp(share, 0.4, ease(span(t, 0.7, 1.4)))
+        return lerp(share, used, ease(span(t, in_hand[1], over)))
+
     def draw(out, t, left):
         grown = ease(span(t, 0, 0.6)) * ease(left / 0.45)
         x, y = lerp(TRAY[0], centre[0], grown), lerp(TRAY[1], centre[1], grown)
-        now = lerp(used, 0, ease(span(t, 0, 0.5)))
-        now = lerp(now, 0.4, ease(span(t, 0.7, 1.4)))
-        now = lerp(now, used, ease(span(t, in_hand[1], over)))
-        draw_ring(out, now, x, y, lerp(17 * BAR, size, grown), span(grown, 0, 0.1))
+        draw_ring(out, now(t), x, y, lerp(17 * BAR, size, grown), span(grown, 0, 0.1))
         off = span(left, 0.4, 0.6)
         label(out, "Used so far", 0.18, (centre[0] + 292, centre[1] - 146), "left", ease_out(span(t, 1.2, 1.5)) * off)
         label(out, "Even pace today", pace, (centre[0] - 262, centre[1] + 262), "right", ease_out(span(t, 1.6, 1.9)) * off)
         label(out, "Budget in hand", 0.5, (centre[0] + 26, centre[1] + 326), "left", ease_out(span(t, 2.0, 2.3)) * (1 - span(t, in_hand[1], in_hand[1] + 0.2)))
         label(out, "Over pace", 0.79, (centre[0] - 316, centre[1] - 84), "right", ease_out(span(t, over, over + 0.3)) * off)
+    film.ring = film.t, now
     film.layer(draw, 5.4)
     film.wait(5.4)
 
@@ -234,8 +240,8 @@ def popup(film):
     film.point("Open dashboard")
     film.click(0.15)
     sheet.pose.to((W - 20 - 380 * k, FLYOUT + 40, k, 0), film.t, 0.22)
-    start = film.scenes["ring"][0] - 0.3
-    film.layer(corner, film.t + 0.25 - start, start=start)
+    start, (begun, now) = film.scenes["ring"][0] - 0.3, film.ring
+    film.layer(corner(lambda t: now(t + start - begun)), film.t + 0.25 - start, start=start)
 
 
 def dashboard(film):
@@ -288,7 +294,7 @@ def starred(film):
 
     window, k = film.sheet, 1.55
     x = W - 20 - 380 * k
-    film.layer(corner, 3.0)
+    film.layer(corner(), 3.0)
     film.move(TRAY, 0.7)
     film.click()
     tray = film.add(Sheet(reel, x, FLYOUT + 40, k, bar=False, alpha=0, foot=True))
@@ -392,15 +398,17 @@ def tokens(film):
     film.show("tokens")
     film.say("TOKENS", "By tool, model and day", "Cached or not, in and out")
     film.look("Total", "Providers", "Chart", "Totals")
-    film.wait(1.7)
+    film.wait(2.4)
 
 
 def keyboard(film):
     film.pointer_on(False)
     film.look(seconds=0.6)
     film.say("KEYBOARD", "No mouse needed")
+    film.wait(0.5)
     film.press("Ctrl", "1", does="any page")
     film.show("keyboard")
+    film.wait(0.45)
     film.look("group:antigravity:default", "codex:default:primary_10080", seconds=0.8)
     film.wait(0.6)
     for i in (1, 2, 3):

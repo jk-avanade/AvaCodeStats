@@ -272,6 +272,7 @@ internal sealed class Tour(AppHost host, string folder)
             Shoot(clip, window, chart.TranslatePoint(at, root));
         }
         chart.Hover(null);
+        Shoot($"{clip}-left", window); // the pointer has left the chart
     }
 
     /// <summary>Scrolls down until <paramref name="to"/> is near the top, or to the end of the page.</summary>
