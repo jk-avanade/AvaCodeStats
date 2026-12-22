@@ -51,7 +51,7 @@ Data lives in `%LOCALAPPDATA%\AvaCodeStats` (`settings.json`, `usage.db`). Set `
 
 ## Settings
 
-Most settings are in the dashboard's **Settings** page. Everything is also in `settings.json` (Settings > Open settings file, then Reload settings), including model prices. If the file has a mistake in it, reloading changes nothing and says which line to look at.
+Most settings are in the dashboard's **Settings** page. Everything is also in `settings.json` (Settings > Open settings file, then Reload settings), including model prices. If the file has a mistake in it, reloading changes nothing and says which line to look at; before the app saves over such a file, it keeps a copy as `settings.json.broken`.
 
 ```jsonc
 {

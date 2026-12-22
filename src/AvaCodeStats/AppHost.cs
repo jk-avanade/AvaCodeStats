@@ -94,6 +94,7 @@ internal sealed class AppHost : IDisposable
         catch (IOException) { return "another program is using the file"; }
         read.CopilotSignedIn = Settings.CopilotSignedIn; // until it is looked up again
         Settings = read;
+        StartupRegistration.Sync(Settings.StartWithWindows);
         ThemeService.Apply(Settings);
         _ = ApplySettingsAsync();
         return null;

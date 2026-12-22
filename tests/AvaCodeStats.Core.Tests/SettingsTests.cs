@@ -41,20 +41,41 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
-    public void Starting_with_a_broken_file_uses_the_defaults_and_keeps_a_copy()
+    public void Starting_with_a_broken_file_uses_the_defaults_and_saving_keeps_a_copy()
     {
-        File.WriteAllText(_file, "{ \"pollMinutes\": 17, \"brand\": }");
+        const string broken = "{ \"pollMinutes\": 17, \"brand\": }";
+        File.WriteAllText(_file, broken);
 
         var s = AppSettings.Load(_file);
-
         Assert.Equal(new AppSettings().PollMinutes, s.PollMinutes);
-        Assert.Contains("17", File.ReadAllText(_file + ".broken"));
+        Assert.Equal(broken, File.ReadAllText(_file)); // still there to correct
+
+        s.Save(_file);
+        Assert.Equal(s.PollMinutes, AppSettings.Read(_file).PollMinutes);
+        Assert.Equal(broken, File.ReadAllText(_file + ".broken"));
+    }
+
+    [Fact]
+    public void Saving_works_when_the_copy_cannot_be_made()
+    {
+        File.WriteAllText(_file, "{ \"pollMinutes\": }");
+        File.WriteAllText(_file + ".broken", "in use");
+        using (new FileStream(_file + ".broken", FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            new AppSettings { PollMinutes = 30 }.Save(_file);
+        }
+
+        Assert.Equal(30, AppSettings.Read(_file).PollMinutes);
     }
 
     [Fact]
     public void Without_a_file_the_defaults_apply()
     {
-        Assert.Equal("system", AppSettings.Load(_file).ThemeMode);
+        var s = AppSettings.Load(_file);
+        Assert.Equal("system", s.ThemeMode);
+
+        s.Save(_file);
+        s.Save(_file);
         Assert.False(File.Exists(_file + ".broken"));
     }
 }

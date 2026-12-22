@@ -32,7 +32,7 @@ public partial class MainWindow : Window
     {
         _host = host;
         InitializeComponent();
-        FitToScreen();
+        FitToScreen(SystemParameters.WorkArea);
         SizeChanged += (_, _) => FitRail();
         SourceInitialized += (_, _) => ThemeService.ApplyTitleBar(this);
         _host.Changed += OnChanged;
@@ -46,22 +46,27 @@ public partial class MainWindow : Window
     /// Opens at the last size, or 1240×880, but never bigger than the work area (at 150% scaling a
     /// 1080p screen is only 1280×~800 DIPs).
     /// </summary>
-    private void FitToScreen()
+    private void FitToScreen(Rect area)
     {
-        var area = SystemParameters.WorkArea;
         var last = _host.Settings;
-        MinWidth = Math.Min(MinWidth, area.Width);
-        MinHeight = Math.Min(MinHeight, area.Height);
-        Width = Math.Clamp(last.WindowWidth ?? 1240, MinWidth, area.Width * 0.95);
-        Height = Math.Clamp(last.WindowHeight ?? 880, MinHeight, area.Height * 0.95);
+        var largest = new Size(area.Width * 0.95, area.Height * 0.95);
+        MinWidth = Math.Min(MinWidth, largest.Width);
+        MinHeight = Math.Min(MinHeight, largest.Height);
+        Width = Math.Clamp(last.WindowWidth ?? 1240, MinWidth, largest.Width);
+        Height = Math.Clamp(last.WindowHeight ?? 880, MinHeight, largest.Height);
         if (last.WindowMaximized) WindowState = WindowState.Maximized;
+
+        var opened = (Size: new Size(Width, Height), last.WindowMaximized);
         Closing += (_, _) =>
         {
-            var s = _host.Settings; // others than above when the file was reloaded meanwhile
-            var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
-            s.WindowWidth = Math.Round(bounds.Width);
-            s.WindowHeight = Math.Round(bounds.Height);
-            s.WindowMaximized = WindowState == WindowState.Maximized;
+            var size = WindowState == WindowState.Normal ? new Size(Width, Height) : RestoreBounds.Size;
+            var maximized = WindowState == WindowState.Maximized;
+            // Saved only if it changed: the settings file may have been edited meanwhile.
+            if (maximized == opened.WindowMaximized && Math.Abs(size.Width - opened.Size.Width) < 1 && Math.Abs(size.Height - opened.Size.Height) < 1) return;
+            var s = _host.Settings;
+            s.WindowWidth = Math.Round(size.Width);
+            s.WindowHeight = Math.Round(size.Height);
+            s.WindowMaximized = maximized;
             s.Save();
         };
     }

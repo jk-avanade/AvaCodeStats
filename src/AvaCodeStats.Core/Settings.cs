@@ -169,9 +169,7 @@ public sealed class AppSettings
         }
         catch (JsonException)
         {
-            // Keep running, with a copy for the user to correct: the next save replaces the file.
-            File.Copy(path, path + ".broken", overwrite: true);
-            return new AppSettings();
+            return new AppSettings(); // the next save keeps a copy of the file
         }
     }
 
@@ -186,20 +184,33 @@ public sealed class AppSettings
     [JsonIgnore]
     public bool ReadOnly { get; set; }
 
-    public void Save()
+    public void Save(string? path = null)
     {
         if (ReadOnly) return;
-        Directory.CreateDirectory(DataDirectory);
+        path ??= SettingsPath;
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        KeepIfBroken(path);
         // Write aside and swap in, so a crash or a concurrent save never leaves a half-written file.
-        var tmp = $"{SettingsPath}.tmp.{Environment.ProcessId}.{Environment.CurrentManagedThreadId}";
+        var tmp = $"{path}.tmp.{Environment.ProcessId}.{Environment.CurrentManagedThreadId}";
         try
         {
             File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
-            File.Move(tmp, SettingsPath, overwrite: true);
+            File.Move(tmp, path, overwrite: true);
         }
         finally
         {
             if (File.Exists(tmp)) File.Delete(tmp);
         }
+    }
+
+    /// <summary>A file with a mistake in it holds edits that were never read: copies it to "settings.json.broken" before it is replaced.</summary>
+    private static void KeepIfBroken(string path)
+    {
+        try
+        {
+            try { Read(path); }
+            catch (JsonException) { File.Copy(path, path + ".broken", overwrite: true); }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* saving matters more than the copy */ }
     }
 }
