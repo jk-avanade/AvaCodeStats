@@ -33,6 +33,7 @@ internal static class Screenshots
 
     public static async Task RunAsync(AppHost host, string folder)
     {
+        var failed = false;
         try
         {
             Directory.CreateDirectory(folder);
@@ -82,10 +83,11 @@ internal static class Screenshots
         catch (Exception e)
         {
             CrashLog.Write(e);
+            failed = true;
         }
         finally
         {
-            Application.Current.Shutdown();
+            Application.Current.Shutdown(failed ? 1 : 0);
         }
     }
 

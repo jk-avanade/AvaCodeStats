@@ -2,7 +2,7 @@
 
 A Windows tray app that tracks AI coding subscriptions, shows whether you are burning them faster than an even pace, and keeps a history of usage, tokens and cost.
 
-<a href="docs/tour.mp4"><img src="docs/tour.gif" alt="Showcase: the tray ring, the popup, Burn, one quota in detail, Pace for Work / Personal / All, and the four looks" width="760"></a>
+<a href="docs/tour.mp4"><img src="docs/tour.gif" alt="Showcase: the tray ring, the popup, starred quotas, Burn, one quota in detail, Pace for Work / Personal / All, and the four looks" width="760"></a>
 
 *A short cut of the [showcase video](docs/tour.mp4) (80 seconds, full HD), which also has alerts, Limits, Cost, Tokens, the keyboard and Settings. The usage in it is made up.*
 
@@ -21,6 +21,8 @@ A Windows tray app that tracks AI coding subscriptions, shows whether you are bu
 - **Starred** holds the quotas you want to follow, one by one, from any subscription: say, the weekly ones without their 5-hour windows. Star them on the Limits page or in a quota's burn view. The tray ring, the popup, Limits, Burn and Pace can show just those; Cost and Tokens then show the subscriptions they belong to.
 
 ## Screenshots
+
+The usage in these is made up too.
 
 | Limits: every quota, grouped by subscription | Tray popup |
 |---|---|
@@ -102,13 +104,13 @@ Implement `IUsageProvider` in `src/AvaCodeStats.Core/Providers/<Name>/`. It retu
 dotnet test
 dotnet run --project src/AvaCodeStats -- --open limits   # also: burn | pace | cost | tokens
 ./scripts/install.ps1                                    # publishes to %LOCALAPPDATA%\Programs\AvaCodeStats and starts it
-dotnet run --project src/AvaCodeStats -- --screenshots docs/screenshots   # regenerates the README screenshots
-./scripts/showcase.ps1                                                    # remakes docs/tour.mp4 and docs/tour.gif (needs uv)
+dotnet run --project src/AvaCodeStats -- --screenshots artifacts/shots   # pictures of every page and the popup, from your usage
+./scripts/showcase.ps1                                                   # remakes the pictures and the video above (needs uv)
 ```
 
 `--screenshots` renders every page and the popup from your recorded data, off screen, and exits, with Burn and Pace on Weekly+. Account logins show as `work-account` / `personal-account`, nothing is polled and settings are not saved, so it can run next to the tray instance.
 
-The showcase video doesn't use your data: `showcase.ps1` makes up two months of usage (`demo-data.py`), films the app on it (`--tour`, which refuses anything else) and cuts the film (`make-video.py`, whose scenes read like a script).
+The pictures and the video above don't use your data: `showcase.ps1` makes up two months of usage (`demo-data.py`), takes the pictures and films the app on it (`--tour`, which refuses anything else), and cuts the film (`make-video.py`, whose scenes read like a script).
 
 Then use **Start with Windows** in the tray menu.
 
