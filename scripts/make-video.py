@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw, ImageFont
 from stage import (BLACK, FONTS, H, ICONS, REG, SEMI, SOFT, W, WHITE, Film, Picture, Reel, Sheet, back, cast, contact_sheet, ease, ease_out,
                    encode, encode_gif, font, lerp, panel, span, write)
 
-GIF_WIDTH, GIF_FPS = 880, 15
+GIF_WIDTH, GIF_FPS = 880, 12.5
 GOOD, WARN, BAD = (76, 199, 119), (224, 165, 38), (255, 153, 164)  # the app's status colours, dark Avanade look
 LEFT, TOP, K = 264, 20, 1.1  # where the dashboard stands, and its pixels per DIP
 
@@ -536,4 +536,7 @@ if __name__ == "__main__":
     else:
         docs = Path(__file__).resolve().parent.parent / "docs"
         encode(partial(direct, SCENES), docs / "tour.mp4")
-        encode_gif(partial(direct, SHORT), docs / "tour.gif", GIF_WIDTH, GIF_FPS)  # GitHub plays a GIF in the README, not an MP4 from the repository
+        gif = docs / "tour.gif"  # GitHub plays a GIF in the README, not an MP4 from the repository
+        encode_gif(partial(direct, SHORT), gif, GIF_WIDTH, GIF_FPS)
+        if gif.stat().st_size > 10_000_000:
+            sys.exit("tour.gif is over 10 MB. GitHub sends a file that large without saying that it is a GIF. Lower GIF_FPS or shorten SHORT.")

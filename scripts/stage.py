@@ -681,7 +681,7 @@ def _part(job):
 
 def _render(make, path, width, fps, codec, finish):
     """Draws the film that make() directs in parts of about four seconds, as many at a time as half the processors, and has ffmpeg join them."""
-    total, size = round(make().t * fps), 4 * fps
+    total, size = round(make().t * fps), round(4 * fps)
     with tempfile.TemporaryDirectory() as folder:
         parts = [(a, min(total, a + size), Path(folder) / f"{a:06}.mkv", width, fps, codec) for a in range(0, total, size)]
         done = 0
