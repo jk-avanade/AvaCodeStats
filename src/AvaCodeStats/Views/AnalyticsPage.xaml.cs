@@ -111,14 +111,14 @@ public partial class AnalyticsPage : UserControl, IPage
         var total = Math.Max(1e-9, Value(rep.Totals));
 
         Total.Text = Show(Value(rep.Totals));
-        Sub.Text = $"{rep.Sessions} sessions" + (IsCost ? " · API estimate" : $" · {Fmt.Money(rep.Totals.Cost.Total)} at API prices");
+        Sub.Text = Fmt.Count(rep.Sessions, "session") + (IsCost ? " · API estimate" : $" · {Fmt.Money(rep.Totals.Cost.Total)} at API prices");
         Unpriced.Text = IsCost && rep.UnpricedModels.Count > 0
             ? $"{string.Join(", ", rep.UnpricedModels)} {(rep.UnpricedModels.Count == 1 ? "has" : "have")} no price yet, so {(rep.UnpricedModels.Count == 1 ? "it counts" : "they count")} as $0. Add prices under \"pricing\" in the settings file."
             : "";
         UnpricedNote.Visibility = Unpriced.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         InPlace.SetItems(Providers, rep.ByProvider.OrderByDescending(g => Value(g.Totals)).Select(g => new ProviderRow(
-            ProviderFactory.DisplayName(g.Key), $"{g.Sessions} sessions", Show(Value(g.Totals)),
+            ProviderFactory.DisplayName(g.Key), Fmt.Count(g.Sessions, "session"), Show(Value(g.Totals)),
             IsCost ? $"{Value(g.Totals) / total:P1} of cost · {Fmt.Tokens(g.Totals.Total)} tokens"
                    : $"{Value(g.Totals) / total:P1} of tokens · {Fmt.Money(g.Totals.Cost.Total)}",
             ThemeService.Brush(p.ForProviderChart(g.Key)))).ToList());

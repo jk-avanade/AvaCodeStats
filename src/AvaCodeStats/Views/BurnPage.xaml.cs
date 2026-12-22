@@ -139,8 +139,8 @@ public partial class BurnPage : UserControl, IPage
             WindowFilterHost.Visibility = totalCount > 0 ? Visibility.Visible : Visibility.Collapsed;
             Empty.Visibility = Visibility.Visible;
             Empty.Text = totalCount > 0 && s.HideShortWindows
-                ? $"No weekly or monthly quotas in the {Profiles.Label(s.ActiveProfile)} profile. Switch to All to see shorter windows."
-                : $"No quotas in the {Profiles.Label(s.ActiveProfile)} profile yet.";
+                ? $"No weekly or monthly quotas{Profiles.In(s.ActiveProfile)}. Switch from Weekly+ to All to see shorter windows."
+                : $"No quotas{Profiles.In(s.ActiveProfile)} yet.";
             Plan.Text = "";
         }
     }
@@ -295,7 +295,7 @@ public partial class BurnPage : UserControl, IPage
         // Pace: share used minus share of the period gone, now and over the range. A quota whose period ended
         // without a newer reading has reset; where it stands in the new period is unknown until the next reading.
         var nowUtc = DateTimeOffset.UtcNow;
-        bool Ended(int i) => items[i].Snapshot.PeriodEndUtc <= nowUtc;
+        bool Ended(int i) => items[i].HasReset;
         double Ahead(int i) => Ended(i) ? 0 : Math.Clamp(items[i].Snapshot.UsedFraction, 0, 1) - items[i].Pace.ElapsedFraction;
         string AheadText(int i) => Ended(i) ? "reset" : Fmt.Signed(Ahead(i));
         List<IReadOnlyList<(DateTimeOffset At, double Delta)>> paceLines = _pace
@@ -316,13 +316,13 @@ public partial class BurnPage : UserControl, IPage
         OvHero.Text = over == 0 ? "On pace" : $"{over} over pace";
         OvHero.Foreground = worst.StatusBrush;
         var groups = LimitGroup.From(order.Select(i => items[i]), s, false, Array.Empty<string>());
-        OvSub.Text = $"{items.Count} quota{(items.Count == 1 ? "" : "s")}" + (single ? $" · {groups[0].Meta}".TrimEnd(' ', '·') : $" · {groups.Count} subscriptions");
+        OvSub.Text = Fmt.Count(items.Count, "quota") + (single ? $" · {groups[0].Meta}".TrimEnd(' ', '·') : $" · {Fmt.Count(groups.Count, "subscription")}");
 
         InPlace.SetItems(OvGroups, groups.Select(g =>
         {
             // Pace: the quota furthest ahead of pace; Burn: the most pressing one.
             var w = _pace ? g.Items.MaxBy(x => Ended(Index(x)) ? double.MinValue : Ahead(Index(x)))! : LimitGroup.Worst(g.Items);
-            return new GroupRow(g.Name, g.Items.Count > 1 ? $"{g.Items.Count} quotas" : "",
+            return new GroupRow(g.Name, g.Items.Count > 1 ? Fmt.Count(g.Items.Count, "quota") : "",
                 _pace ? AheadText(Index(w)) : $"{w.LeftPercent} left",
                 (g.Items.Count > 1 ? $"{w.Title} · " : "") + w.PaceText, g.Dot, w.StatusBrush);
         }).ToList());
@@ -375,10 +375,10 @@ public partial class BurnPage : UserControl, IPage
         OvChart.Model = m;
 
         // At a glance.
-        string Short(LimitItem i) => single ? i.Title : $"{i.Provider} · {i.Title}";
+        string Short(LimitItem i) => (single ? i.Title : $"{i.Provider} · {i.Title}").Replace('-', '\u2011'); // "5-hour" stays on one line
         var runningOut = items.Where(i => i.Pace.ProjectedExhaustionUtc is not null).OrderBy(i => i.Pace.ProjectedExhaustionUtc).ToList();
         var lowest = items.MinBy(i => i.LeftFraction)!;
-        var soonest = items.MinBy(i => i.Snapshot.PeriodEndUtc)!;
+        var soonest = items.OrderBy(i => i.HasReset).ThenBy(i => i.Snapshot.PeriodEndUtc).First();
         var most = Enumerable.Range(0, items.Count).MaxBy(i => burned[i]);
         List<double?> average = _pace ? Enumerable.Range(0, items.Count).Select(i => UsageAnalytics.TimeAverage(paceLines[i], from, to)).ToList() : [];
         if (_pace)
@@ -389,7 +389,7 @@ public partial class BurnPage : UserControl, IPage
             var known = average.Where(a => a is not null).Select(a => a!.Value).ToList();
             InPlace.SetItems(OvKpis, new[]
             {
-                new Kpi("Over pace", $"{over}", $"of {items.Count} quotas", over > 0 ? worst.StatusBrush : ThemeService.Brush(p.Good)),
+                new Kpi("Over pace", $"{over}", $"of {Fmt.Count(items.Count, "quota")}", over > 0 ? worst.StatusBrush : ThemeService.Brush(p.Good)),
                 new Kpi("Furthest over", AheadText(ahead), Short(items[ahead]), items[ahead].StatusBrush),
                 new Kpi("Furthest under", AheadText(behind), Short(items[behind]), items[behind].StatusBrush),
                 new Kpi("Average now", Fmt.Signed(current.Average(Ahead)), "share used minus time gone", text),
@@ -398,7 +398,7 @@ public partial class BurnPage : UserControl, IPage
         }
         else InPlace.SetItems(OvKpis, new[]
         {
-            new Kpi("Over pace", $"{over}", $"of {items.Count} quotas", over > 0 ? worst.StatusBrush : ThemeService.Brush(p.Good)),
+            new Kpi("Over pace", $"{over}", $"of {Fmt.Count(items.Count, "quota")}", over > 0 ? worst.StatusBrush : ThemeService.Brush(p.Good)),
             new Kpi("Run out before reset", $"{runningOut.Count}",
                 runningOut.FirstOrDefault() is { } first ? $"{Short(first)} · {first.Pace.ProjectedExhaustionUtc!.Value.ToLocalTime():ddd d MMM HH:mm}" : "none at the current pace",
                 runningOut.Count > 0 ? (Brush)FindResource("StatusBadBrush") : text),

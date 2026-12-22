@@ -25,10 +25,11 @@ public partial class LimitsPage : UserControl, IPage
         var items = LimitItem.For(_host, s.ActiveProfile);
         InPlace.SetItems(Groups, LimitGroup.From(items, s, s.ActiveProfile == Profiles.Unified, s.CollapsedGroups));
 
+        Legend.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Text = _host.Collector.Errors.Count > 0
-            ? "No limits in this profile yet. " + string.Join("  ", _host.Collector.Errors.Values)
-            : $"No limits in the {Profiles.Label(s.ActiveProfile)} profile yet. Assign subscriptions to it in Settings.";
+        var errors = _host.Errors(s.ActiveProfile);
+        Empty.Text = $"No limits{Profiles.In(s.ActiveProfile)} yet. "
+                     + (errors.Count > 0 ? string.Join("  ", errors) : "Choose what to track, and in which profile, in Settings.");
     }
 
     private void OnGroupClick(object sender, RoutedEventArgs e)

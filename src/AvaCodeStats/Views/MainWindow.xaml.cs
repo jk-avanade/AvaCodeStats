@@ -190,14 +190,11 @@ public partial class MainWindow : Window
 
     private void UpdateStatus()
     {
-        var s = _host.Settings;
-        var errors = _host.Collector.Errors
-            .Where(e => e.Key.Split(':') is [var p, var a] && (_current?.UsesProfile != true || s.InActiveProfile(p, a)))
-            .Select(e => $"{ProviderFactory.DisplayName(e.Key.Split(':')[0])}: {e.Value}")
-            .ToList();
+        var errors = _host.Errors(_current?.UsesProfile == true ? _host.Settings.ActiveProfile : Profiles.Unified);
         RefreshButton.Opacity = _refreshing ? 0.4 : 1; // dimmed, not disabled: that would take the keyboard from it
         var updated = !_refreshing && _host.Collector.LastCollectedUtc is { } t ? $"Updated {t.ToLocalTime():HH:mm}" : "Refreshing…";
         Status.Text = errors.Count > 0 ? $"{updated}  ·  {string.Join("  ·  ", errors)}" : updated;
+        Status.ToolTip = errors.Count > 0 ? string.Join('\n', errors) : null; // in full: the line may be cut short
         Status.Foreground = errors.Count > 0
             ? (System.Windows.Media.Brush)FindResource("StatusWarnBrush")
             : (System.Windows.Media.Brush)FindResource("TextFillColorSecondaryBrush");

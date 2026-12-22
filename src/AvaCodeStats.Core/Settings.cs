@@ -19,8 +19,11 @@ public static class Profiles
     {
         Work => "Work",
         Personal => "Personal",
-        _ => "Unified",
+        _ => "All",
     };
+
+    /// <summary>" in the Work profile", to go into a sentence; nothing for All.</summary>
+    public static string In(string profile) => profile is Work or Personal ? $" in the {Label(profile)} profile" : "";
 }
 
 public sealed class SubscriptionConfig

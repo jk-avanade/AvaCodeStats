@@ -66,6 +66,14 @@ internal sealed class AppHost : IDisposable
 
     public Task RefreshAsync() => ReadOnly ? Task.CompletedTask : Collector.CollectAsync();
 
+    /// <summary>What went wrong when the subscriptions tracked in a profile were last read.</summary>
+    public IReadOnlyList<string> Errors(string profile) =>
+        [.. from s in Settings.Subscriptions
+            where s.Enabled && Settings.InProfile(profile, s.Provider, s.Account)
+            let error = Collector.Errors.GetValueOrDefault(s.Source)
+            where error is not null
+            select $"{ProviderFactory.DisplayName(s.Provider)}: {error}"];
+
     /// <summary>Saves settings and updates everything that depends on them.</summary>
     public void SaveSettings(bool providersChanged = false, bool themeChanged = false)
     {

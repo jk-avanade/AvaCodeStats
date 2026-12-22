@@ -32,9 +32,11 @@ internal sealed class LimitItem(UsageSnapshot snapshot, PaceInfo pace, DateTimeO
         : $"{Snapshot.Used:0.#}% used";
 
     public string PaceText => PaceCalculator.Describe(Pace);
-    public string ResetText => $"Resets in {Fmt.Countdown(Snapshot.PeriodEndUtc - now)}";
-    public string ResetShort => $"↻ {Fmt.Countdown(Snapshot.PeriodEndUtc - now)}";
-    public string ResetTooltip => $"Resets {Snapshot.PeriodEndUtc.ToLocalTime():dddd d MMM HH:mm}";
+    /// <summary>The period is over and no newer reading has come in, so the numbers are still the old period's.</summary>
+    public bool HasReset => Snapshot.PeriodEndUtc <= now;
+    public string ResetText => HasReset ? "Has reset" : $"Resets in {Fmt.Countdown(Snapshot.PeriodEndUtc - now)}";
+    public string ResetTooltip => (HasReset ? "Reset" : "Resets") + $" {Snapshot.PeriodEndUtc.ToLocalTime():dddd d MMM HH:mm}"
+                                  + (HasReset ? "; waiting for a new reading" : "");
 
     public Brush StatusBrush => ThemeService.Brush(ThemeService.Current.ForStatus(Status));
     public Brush ProviderBrush => ThemeService.Brush(ThemeService.Current.ForProvider(Snapshot.ProviderId));

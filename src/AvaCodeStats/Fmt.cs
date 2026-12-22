@@ -17,6 +17,9 @@ internal static class Fmt
         return v > 0 ? $"+{v:0}%" : v < 0 ? $"\u2212{-v:0}%" : "0%";
     }
 
+    /// <summary>"1 session", "2 sessions".</summary>
+    public static string Count(int n, string thing) => n == 1 ? $"1 {thing}" : $"{n} {thing}s";
+
     public static string Money(double v) => v >= 1000 ? $"${v:N0}" : $"${v:N2}";
 
     public static string Countdown(TimeSpan t)

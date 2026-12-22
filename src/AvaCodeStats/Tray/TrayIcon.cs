@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using AvaCodeStats.Core;
+using AvaCodeStats.Views;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
@@ -61,11 +62,12 @@ internal sealed class TrayIcon : IDisposable
         }
         else
         {
-            var pace = PaceCalculator.Calculate(snap, DateTimeOffset.UtcNow, _host.Settings.Thresholds);
+            var now = DateTimeOffset.UtcNow;
+            var pace = PaceCalculator.Calculate(snap, now, _host.Settings.Thresholds);
             next = RingRenderer.CreateIcon(size, snap.UsedFraction, pace.PaceFraction, pace.Status, dark);
             tip = $"{ProviderFactory.DisplayName(snap.ProviderId)} {snap.MetricName} · {profile}\n" +
                   $"{1 - snap.UsedFraction:P0} left · {PaceCalculator.Describe(pace)}\n" +
-                  $"Resets in {Fmt.Countdown(snap.PeriodEndUtc - DateTimeOffset.UtcNow)}";
+                  new LimitItem(snap, pace, now).ResetText;
         }
 
         _icon.Icon = next;
