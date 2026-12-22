@@ -46,9 +46,9 @@ internal sealed class AppHost : IDisposable
         _tick.Tick += (_, _) => RaiseChanged();
         _tick.Start();
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         _ = ApplySettingsAsync();
-        // Built while nothing else is going on, so that the first click on the tray icon doesn't wait for it.
-        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => (_summary ??= NewSummary()).Prepare());
+        PrepareSummary();
     }
 
     /// <summary>Screenshot mode: theme only. No tray, no polling, and settings are never written.</summary>
@@ -196,6 +196,10 @@ internal sealed class AppHost : IDisposable
         else (_summary ??= NewSummary()).ShowNearTray();
     }
 
+    /// <summary>Builds the popup while nothing else is going on, so that the next click on the tray icon doesn't wait for it.</summary>
+    private void PrepareSummary() =>
+        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => (_summary ??= NewSummary()).Prepare());
+
     private SummaryPopup NewSummary()
     {
         var popup = new SummaryPopup(this);
@@ -227,9 +231,18 @@ internal sealed class AppHost : IDisposable
         catch (Exception ex) { CrashLog.Write(ex); }
     }
 
+    /// <summary>The popup that waits for the next click was laid out for the old screen and scale: a new one takes its place.</summary>
+    private void OnDisplayChanged(object? sender, EventArgs e) =>
+        Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            _summary?.Close();
+            PrepareSummary();
+        });
+
     public void Dispose()
     {
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         ThemeService.Shutdown();
         _poll.Stop();
         _tick.Stop();
