@@ -17,6 +17,10 @@ internal static class Fmt
         return v > 0 ? $"+{v:0}%" : v < 0 ? $"\u2212{-v:0}%" : "0%";
     }
 
+    /// <summary>A plan in words: its provider may call it "individual_pro".</summary>
+    public static string Plan(string? name) =>
+        string.Join(' ', (name ?? "").Split([' ', '_'], StringSplitOptions.RemoveEmptyEntries).Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
+
     /// <summary>"1 session", "2 sessions".</summary>
     public static string Count(int n, string thing) => n == 1 ? $"1 {thing}" : $"{n} {thing}s";
 

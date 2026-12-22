@@ -85,7 +85,8 @@ internal sealed class LimitGroup : IKeyedRow
     {
         Key = $"{providerId}:{account}";
         Name = ProviderFactory.DisplayName(providerId) + Privacy.Suffix(settings, providerId, account);
-        Meta = string.Join("  ·  ", new[] { plan, profile }.Where(x => !string.IsNullOrEmpty(x)));
+        Plan = Fmt.Plan(plan);
+        Profile = Plan.Length > 0 && profile is not null ? $"  ·  {profile}" : profile ?? "";
         Dot = ThemeService.Brush(ThemeService.Current.ForProvider(providerId));
         Items = items;
         CanCollapse = canCollapse && items.Count > 1;
@@ -99,7 +100,10 @@ internal sealed class LimitGroup : IKeyedRow
     public string Key { get; }
     public object RowKey => Key;
     public string Name { get; }
-    public string Meta { get; }
+    public string Plan { get; }
+    /// <summary>"Work" or "Personal" after the plan, in a list that has both; else empty.</summary>
+    public string Profile { get; }
+    public string Meta => Plan + Profile;
     public Brush Dot { get; }
     public IReadOnlyList<LimitItem> Items { get; }
     /// <summary>What the card shows: every quota, or only the most pressing one when folded.</summary>

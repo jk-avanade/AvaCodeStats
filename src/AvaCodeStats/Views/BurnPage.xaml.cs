@@ -483,7 +483,7 @@ public partial class BurnPage : UserControl, IPage
         var start = snap.PeriodStartUtc.ToLocalTime();
         var end = snap.PeriodEndUtc.ToLocalTime();
         Period.Text = $"Period {start:ddd d MMM HH:mm} – {end:ddd d MMM HH:mm}";
-        Plan.Text = string.Join("  ·  ", new[] { snap.AccountId == "default" ? null : Privacy.Account(_host.Settings, snap.ProviderId, snap.AccountId), snap.PlanName }.Where(x => x is not null));
+        Plan.Text = string.Join("  ·  ", new[] { snap.AccountId == "default" ? null : Privacy.Account(_host.Settings, snap.ProviderId, snap.AccountId), Fmt.Plan(snap.PlanName) }.Where(x => !string.IsNullOrEmpty(x)));
 
         var shortWindow = (snap.PeriodEndUtc - snap.PeriodStartUtc).TotalDays < 1.5;
         Brush? Warn(bool b) => b ? (Brush)FindResource("StatusWarnBrush") : null;
