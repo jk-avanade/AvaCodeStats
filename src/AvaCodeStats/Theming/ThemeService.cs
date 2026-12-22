@@ -53,16 +53,30 @@ internal static class ThemeService
         _settings = settings;
         var app = Application.Current;
         if (app is null) return;
+        var dark = settings.ThemeMode switch { "light" => false, "dark" => true, _ => SystemUsesDarkTheme() };
+        var p = Current = Palette.For(dark, settings.Brand);
+        var r = app.Resources;
+
+        // Brand accent: takes the place of the Windows accent, whose lighter steps the dark Fluent theme uses and whose darker
+        // steps the light one. Set before the theme, which makes its brushes from them.
+        ResourceKey[] fillSteps = [SystemColors.AccentColorKey, SystemColors.AccentColorLight1Key, SystemColors.AccentColorLight2Key, SystemColors.AccentColorDark1Key];
+        ResourceKey[] textSteps = [SystemColors.AccentColorLight3Key, SystemColors.AccentColorDark2Key, SystemColors.AccentColorDark3Key];
+        if (p.AccentFill is { } fill)
+        {
+            foreach (var k in fillSteps) r[k] = fill;
+            foreach (var k in textSteps) r[k] = p.AccentText ?? fill;
+        }
+        else
+        {
+            foreach (var k in fillSteps.Concat(textSteps)) r.Remove(k);
+        }
         app.ThemeMode = settings.ThemeMode switch
         {
             "light" => ThemeMode.Light,
             "dark" => ThemeMode.Dark,
             _ => ThemeMode.System,
         };
-        var dark = settings.ThemeMode switch { "light" => false, "dark" => true, _ => SystemUsesDarkTheme() };
-        var p = Current = Palette.For(dark, settings.Brand);
 
-        var r = app.Resources;
         r["StatusGoodBrush"] = Brush(p.Good);
         r["StatusWarnBrush"] = Brush(p.Warn);
         r["StatusBadBrush"] = Brush(p.Bad);
@@ -79,22 +93,6 @@ internal static class ThemeService
         aurora.Freeze();
         r["AuroraBrush"] = aurora;
         r["AuroraVisibility"] = p.Aurora is null ? Visibility.Collapsed : Visibility.Visible;
-
-        // Brand accent: override the Fluent accent brushes (controls use them directly).
-        string[] accentFill = ["AccentFillColorDefaultBrush", "AccentFillColorSecondaryBrush", "AccentFillColorTertiaryBrush"];
-        string[] accentText = ["AccentTextFillColorPrimaryBrush", "AccentTextFillColorSecondaryBrush", "AccentTextFillColorTertiaryBrush"];
-        string[] onAccent = ["TextOnAccentFillColorPrimaryBrush", "TextOnAccentFillColorSecondaryBrush"];
-        if (p.AccentFill is { } fill)
-        {
-            r["SystemAccentColor"] = fill;
-            for (var i = 0; i < accentFill.Length; i++) r[accentFill[i]] = Brush(fill, (byte)(255 - i * 25));
-            foreach (var k in accentText) r[k] = Brush(p.AccentText ?? fill);
-            foreach (var k in onAccent) r[k] = Brush(p.TextOnAccent ?? Colors.White);
-        }
-        else
-        {
-            foreach (var k in accentFill.Concat(accentText).Concat(onAccent).Append("SystemAccentColor")) r.Remove(k);
-        }
 
         foreach (Window w in app.Windows) ApplyTitleBar(w);
         Changed?.Invoke();

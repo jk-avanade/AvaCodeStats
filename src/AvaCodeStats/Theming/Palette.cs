@@ -35,7 +35,6 @@ internal sealed record Palette(
     Color[] TypeShades,
     Color? AccentFill = null,
     Color? AccentText = null,
-    Color? TextOnAccent = null,
     Color[]? Aurora = null,
     Color? OverPaceTint = null,
     Color? FarOverPaceTint = null,
@@ -134,7 +133,7 @@ internal sealed record Palette(
         Claude: C("#FF5800"), Codex: C("#2A6DC8"), Copilot: C("#CE0569"), Antigravity: C("#0B8BB8"), Grok: C("#14A085"),
         Series: Cs("#FF5800", "#2A6DC8", "#CE0569", "#C98A00", "#14A085", "#6250D6", "#C80000", "#0B8BB8"),
         TypeShades: Cs("#FF9A63", "#FFE4D6", "#C24400", "#7A2B00"),
-        AccentFill: C("#C24400"), AccentText: C("#A83B00"), TextOnAccent: C("#FFFFFF"),
+        AccentFill: C("#C24400"), AccentText: C("#A83B00"),
         Aurora: Cs("#CE0569", "#FF5800"), OtherLine: C("#929292"));
 
     private static readonly Palette AvanadeDark = new(
@@ -146,7 +145,7 @@ internal sealed record Palette(
         Claude: C("#F05000"), Codex: C("#3D84E0"), Copilot: C("#D9348A"), Antigravity: C("#1E92BF"), Grok: C("#14A085"),
         Series: Cs("#F05000", "#3D84E0", "#D9348A", "#B88000", "#14A085", "#8F84EA", "#E34948", "#1E92BF"),
         TypeShades: Cs("#FF9A63", "#4C2A1A", "#FFC2A1", "#FF5800"),
-        AccentFill: C("#FF9A63"), AccentText: C("#FFC2A1"), TextOnAccent: C("#000000"),
+        AccentFill: C("#FF9A63"), AccentText: C("#FFC2A1"),
         Aurora: Cs("#CE0569", "#FF5800"),
         OverPaceTint: C("#26E0A526"), FarOverPaceTint: C("#38E34948"), OtherLine: C("#A6A6A6"));
 }
