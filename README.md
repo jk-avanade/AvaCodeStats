@@ -4,7 +4,7 @@ A Windows tray app that tracks AI coding subscriptions, shows whether you are bu
 
 <a href="docs/tour.mp4"><img src="docs/tour.gif" alt="Showcase: the tray ring, the popup, starred quotas, Burn, one quota in detail, Pace for Work / Personal / All, and the four looks" width="760"></a>
 
-*A short cut of the [showcase video](docs/tour.mp4) (80 seconds, full HD), which also has alerts, Limits, Cost, Tokens, the keyboard and Settings. The usage in it is made up.*
+*A short cut of the [showcase video](docs/tour.mp4) (90 seconds, full HD), which also has alerts, Limits, Cost, Tokens, the keyboard and Settings. The usage in it is made up.*
 
 - **Tray ring**: the arc is how much of the quota is used. The notch is where an even pace would be today. The arc past the notch is overburn (amber or red); a faint stretch before it is budget in hand. It follows the **tray profile** (Work by default) and shows the quota furthest over pace, unless you pick one.
 - **Click** the ring for the summary popup: the tray profile's quotas at a glance, with a profile switch. **Double-click** for the dashboard, **right-click** for the menu.
