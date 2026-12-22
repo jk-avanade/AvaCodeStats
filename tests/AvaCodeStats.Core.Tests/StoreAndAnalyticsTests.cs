@@ -291,6 +291,22 @@ public sealed class StoreAndAnalyticsTests : IDisposable
     }
 
     [Fact]
+    public async Task Everyone_who_waited_for_new_providers_shares_one_poll()
+    {
+        var gate = new TaskCompletionSource();
+        var added = new SlowProvider("added", Task.CompletedTask);
+        var collector = new UsageCollector(new UsageStore(_db), new TokenStore(_db)) { Providers = [new SlowProvider("before", gate.Task)] };
+
+        var poll = collector.CollectAsync();
+        collector.Providers = [added];
+        var waiting = Enumerable.Range(0, 50).Select(_ => collector.CollectAsync()).ToList();
+        gate.SetResult();
+        await Task.WhenAll([poll, .. waiting]);
+
+        Assert.Equal(1, added.Calls);
+    }
+
+    [Fact]
     public async Task Collector_can_be_read_while_a_poll_writes()
     {
         IReadOnlyList<UsageSnapshot> Batch(int call) =>

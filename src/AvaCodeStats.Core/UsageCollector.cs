@@ -51,12 +51,14 @@ public sealed class UsageCollector(UsageStore store, TokenStore tokens)
     public async Task CollectAsync(CancellationToken ct = default)
     {
         bool current;
+        var waited = false;
         do
         {
             Task poll;
             lock (_gate)
             {
-                if (_poll.IsCompleted)
+                // After waiting, the poll with the current providers will do: someone else who waited started it.
+                if (_poll.IsCompleted && !(waited && _polling == Providers))
                 {
                     var providers = _polling = Providers;
                     _poll = Task.Run(() => PollAsync(providers, ct), ct);
@@ -64,6 +66,7 @@ public sealed class UsageCollector(UsageStore store, TokenStore tokens)
                 (poll, current) = (_poll, _polling == Providers);
             }
             await poll.WaitAsync(ct);
+            waited = true;
         }
         while (!current);
     }
