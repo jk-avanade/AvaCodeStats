@@ -11,7 +11,9 @@ public sealed class UsageCollector(UsageStore store, TokenStore tokens)
     // Written by polls on background threads while the UI reads them.
     private readonly ConcurrentDictionary<SubscriptionKey, UsageSnapshot> _latest = new();
     private readonly ConcurrentDictionary<string, string> _errors = new();
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Lock _gate = new();
+    private Task _poll = Task.CompletedTask;
+    private IReadOnlyList<IUsageProvider> _polling = [];
 
     public UsageStore Store => store;
     public TokenStore Tokens => tokens;
@@ -41,37 +43,54 @@ public sealed class UsageCollector(UsageStore store, TokenStore tokens)
         if (values.Count > 0) LastCollectedUtc = values.Max(s => s.TimestampUtc);
     }
 
+    /// <summary>
+    /// Reads every provider, on a background thread: storing a reading can have to wait for another program's write.
+    /// Called while a poll is running, it waits for that one; only when the running poll started with other providers
+    /// (a subscription was just switched on) does another follow it.
+    /// </summary>
     public async Task CollectAsync(CancellationToken ct = default)
     {
-        if (!await _gate.WaitAsync(0, ct)) return; // a poll is already running
-        try
+        bool current;
+        do
         {
-            var results = await Task.WhenAll(Providers.Select(async p =>
+            Task poll;
+            lock (_gate)
             {
-                try { return (p, snapshots: await p.FetchAsync(ct), error: (string?)null); }
-                catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+                if (_poll.IsCompleted)
                 {
-                    return (p, snapshots: (IReadOnlyList<UsageSnapshot>)[], error: e.Message);
+                    var providers = _polling = Providers;
+                    _poll = Task.Run(() => PollAsync(providers, ct), ct);
                 }
-            }));
-
-            foreach (var (p, snapshots, error) in results)
-            {
-                var id = $"{p.ProviderId}:{p.AccountId}";
-                if (error is not null) { _errors[id] = error; continue; }
-                _errors.TryRemove(id, out _);
-                foreach (var s in snapshots)
-                {
-                    store.Add(s);
-                    _latest[s.Key] = s;
-                }
+                (poll, current) = (_poll, _polling == Providers);
             }
-            LastCollectedUtc = DateTimeOffset.UtcNow;
+            await poll.WaitAsync(ct);
         }
-        finally
+        while (!current);
+    }
+
+    private async Task PollAsync(IReadOnlyList<IUsageProvider> providers, CancellationToken ct)
+    {
+        var results = await Task.WhenAll(providers.Select(async p =>
         {
-            _gate.Release();
+            try { return (p, snapshots: await p.FetchAsync(ct), error: (string?)null); }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                return (p, snapshots: (IReadOnlyList<UsageSnapshot>)[], error: e.Message);
+            }
+        }));
+
+        foreach (var (p, snapshots, error) in results)
+        {
+            var id = $"{p.ProviderId}:{p.AccountId}";
+            if (error is not null) { _errors[id] = error; continue; }
+            _errors.TryRemove(id, out _);
+            foreach (var s in snapshots)
+            {
+                store.Add(s);
+                _latest[s.Key] = s;
+            }
         }
+        LastCollectedUtc = DateTimeOffset.UtcNow;
         Updated?.Invoke(this, EventArgs.Empty);
     }
 

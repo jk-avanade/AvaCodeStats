@@ -33,7 +33,7 @@ internal sealed class AppHost : IDisposable
     {
         Collector = new UsageCollector(new UsageStore(AppSettings.DatabasePath), new TokenStore(AppSettings.DatabasePath));
         Collector.LoadFromHistory();
-        Collector.Updated += (_, _) => Application.Current.Dispatcher.BeginInvoke(OnCollected);
+        Collector.Updated += (_, _) => Application.Current?.Dispatcher.BeginInvoke(OnCollected); // null once the app has closed
     }
 
     public void Start()

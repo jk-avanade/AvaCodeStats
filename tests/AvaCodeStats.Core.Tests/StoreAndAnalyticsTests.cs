@@ -237,6 +237,59 @@ public sealed class StoreAndAnalyticsTests : IDisposable
         Assert.Empty(collector.Errors);
     }
 
+    /// <summary>Answers once the gate opens.</summary>
+    private sealed class SlowProvider(string account, Task gate) : Providers.IUsageProvider
+    {
+        public int Calls;
+        public string ProviderId => "test";
+        public string AccountId => account;
+        public string DisplayName => "Test";
+
+        public async Task<IReadOnlyList<UsageSnapshot>> FetchAsync(CancellationToken ct)
+        {
+            Interlocked.Increment(ref Calls);
+            await gate;
+            return [At(1, 10) with { AccountId = account }];
+        }
+    }
+
+    [Fact]
+    public async Task Collecting_during_a_poll_waits_for_it_instead_of_starting_another()
+    {
+        var gate = new TaskCompletionSource();
+        var provider = new SlowProvider("a", gate.Task);
+        var collector = new UsageCollector(new UsageStore(_db), new TokenStore(_db)) { Providers = [provider] };
+
+        var poll = collector.CollectAsync();
+        var refresh = collector.CollectAsync();
+        Assert.False(refresh.IsCompleted);
+
+        gate.SetResult();
+        await Task.WhenAll(poll, refresh);
+        Assert.Equal(1, provider.Calls);
+
+        await collector.CollectAsync();
+        Assert.Equal(2, provider.Calls);
+    }
+
+    [Fact]
+    public async Task Collecting_with_new_providers_during_a_poll_reads_them_after_it()
+    {
+        var gate = new TaskCompletionSource();
+        var before = new SlowProvider("before", gate.Task);
+        var added = new SlowProvider("added", Task.CompletedTask);
+        var collector = new UsageCollector(new UsageStore(_db), new TokenStore(_db)) { Providers = [before] };
+
+        var poll = collector.CollectAsync();
+        collector.Providers = [before, added];
+        var refresh = collector.CollectAsync();
+        gate.SetResult();
+        await Task.WhenAll(poll, refresh);
+
+        Assert.Equal(1, added.Calls);
+        Assert.Contains(collector.Latest.Keys, k => k.AccountId == "added");
+    }
+
     [Fact]
     public async Task Collector_can_be_read_while_a_poll_writes()
     {
