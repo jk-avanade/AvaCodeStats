@@ -126,8 +126,10 @@ public partial class SettingsPage : UserControl, IPage
         _host.SaveSettings();
     }
 
+    // Check boxes use Checked and Unchecked, because a screen reader's toggle raises no Click.
     private void OnStartWithWindows(object sender, RoutedEventArgs e)
     {
+        if (_loading) return;
         var on = StartWithWindows.IsChecked == true;
         StartupRegistration.Set(on);
         _host.Settings.StartWithWindows = on;
@@ -148,6 +150,7 @@ public partial class SettingsPage : UserControl, IPage
 
     private void OnFarOverPace(object sender, RoutedEventArgs e)
     {
+        if (_loading) return;
         _host.Settings.NotifyWhenFarOverPace = FarOverPace.IsChecked == true;
         _host.Settings.Save();
     }
@@ -161,6 +164,7 @@ public partial class SettingsPage : UserControl, IPage
 
     private void OnCodexLive(object sender, RoutedEventArgs e)
     {
+        if (_loading) return;
         _host.Settings.CodexLiveUsage = CodexLive.IsChecked == true;
         _host.SaveSettings(providersChanged: true);
     }

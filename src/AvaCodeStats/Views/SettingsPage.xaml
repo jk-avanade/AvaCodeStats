@@ -72,7 +72,7 @@
                         </StackPanel>
                         <ComboBox x:Name="TrayQuota" Grid.Column="1" MinWidth="300" AutomationProperties.Name="Ring shows" SelectionChanged="OnTrayQuota" />
                     </Grid>
-                    <CheckBox x:Name="StartWithWindows" Content="Start with Windows" Click="OnStartWithWindows" />
+                    <CheckBox x:Name="StartWithWindows" Content="Start with Windows" Checked="OnStartWithWindows" Unchecked="OnStartWithWindows" />
                 </StackPanel>
             </Border>
 
@@ -99,7 +99,7 @@
                                 AutomationProperties.Name="Critical at" ValueChanged="OnThreshold" />
                         <TextBlock x:Name="CriticalValue" Grid.Column="2" Style="{StaticResource BodyStrong}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
-                    <CheckBox x:Name="FarOverPace" Content="Also notify when a quota is far over pace" Click="OnFarOverPace" />
+                    <CheckBox x:Name="FarOverPace" Content="Also notify when a quota is far over pace" Checked="OnFarOverPace" Unchecked="OnFarOverPace" />
                 </StackPanel>
             </Border>
 
@@ -146,7 +146,7 @@
                         </StackPanel>
                         <ComboBox x:Name="PollMinutes" Grid.Column="1" Width="140" AutomationProperties.Name="Check every" SelectionChanged="OnPoll" />
                     </Grid>
-                    <CheckBox x:Name="CodexLive" Margin="0,0,0,16" Click="OnCodexLive"
+                    <CheckBox x:Name="CodexLive" Margin="0,0,0,16" Checked="OnCodexLive" Unchecked="OnCodexLive"
                               Content="Read Codex limits live from ChatGPT (otherwise only from Codex's logs)" />
                     <DockPanel>
                         <Button Content="Open settings file" Click="OnOpenSettings" />
