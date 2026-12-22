@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         _host = host;
         InitializeComponent();
         FitToScreen();
+        SizeChanged += (_, _) => FitRail();
         SourceInitialized += (_, _) => ThemeService.ApplyTitleBar(this);
         _host.Changed += OnChanged;
         ThemeService.Changed += OnThemeChanged;
@@ -62,6 +63,14 @@ public partial class MainWindow : Window
             s.WindowMaximized = WindowState == WindowState.Maximized;
             s.Save();
         };
+    }
+
+    /// <summary>A narrow window keeps its width for the page: the navigation rail shows only its icons, as in Windows' own apps.</summary>
+    private void FitRail()
+    {
+        var narrow = ActualWidth < 1100;
+        RailColumn.Width = new GridLength(narrow ? 68 : 210);
+        AppName.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>The pages in the order of the navigation rail, which is also their number on the keyboard.</summary>

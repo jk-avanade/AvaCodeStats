@@ -167,10 +167,10 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Rank}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" Margin="0,0,24,0">
-                                            <StackPanel Orientation="Horizontal">
+                                            <DockPanel>
                                                 <Ellipse Width="8" Height="8" Fill="{Binding Dot}" Visibility="{Binding DotVisibility}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Style="{StaticResource Body}"><Run Text="{Binding Name, Mode=OneWay}" /><Run Text="{Binding Tool, Mode=OneWay}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" /></TextBlock>
-                                            </StackPanel>
+                                                <TextBlock Style="{StaticResource Body}" TextTrimming="CharacterEllipsis"><Run Text="{Binding Name, Mode=OneWay}" /><Run Text="{Binding Tool, Mode=OneWay}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" /></TextBlock>
+                                            </DockPanel>
                                             <Grid Margin="0,6,0,0" Height="3">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="{Binding ShareLength}" />

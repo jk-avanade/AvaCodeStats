@@ -13,15 +13,15 @@
     </Window.InputBindings>
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="210" />
+            <ColumnDefinition x:Name="RailColumn" Width="210" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Navigation rail -->
+        <!-- Navigation rail; only its icons in a narrow window (see FitRail) -->
         <DockPanel Grid.Column="0" Margin="8,12,4,12" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained">
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="14,4,0,20">
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="18,4,0,20">
                 <Image x:Name="AppIcon" Width="20" Height="20" />
-                <TextBlock Text="AvaCodeStats" Style="{StaticResource BodyStrong}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="AppName" Text="AvaCodeStats" Style="{StaticResource BodyStrong}" Margin="12,0,0,0" VerticalAlignment="Center" />
             </StackPanel>
             <RadioButton x:Name="NavSettings" DockPanel.Dock="Bottom" Style="{StaticResource NavItem}" GroupName="Nav"
                          Tag="&#xE713;" Content="Settings" ToolTip="Settings (Ctrl+6)" Checked="OnNav" />
@@ -44,7 +44,9 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Grid Margin="36,24,28,12">
+                <!-- The title and status line up with the pages, which are at most 1120 wide and centred. The refresh button's
+                     empty edge sticks out 8 on the right. -->
+                <Grid Margin="36,24,28,12" MaxWidth="1128">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -68,7 +70,7 @@
 
                 <ContentControl x:Name="Host" Grid.Row="1" Focusable="False" />
 
-                <TextBlock x:Name="Status" Grid.Row="2" Style="{StaticResource Caption}" Margin="36,6,28,10" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="Status" Grid.Row="2" Style="{StaticResource Caption}" Margin="36,6,28,10" MaxWidth="1128" TextTrimming="CharacterEllipsis" />
             </Grid>
         </Border>
     </Grid>

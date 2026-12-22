@@ -11,7 +11,7 @@
         </Style>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="36,4,36,32" MaxWidth="900" HorizontalAlignment="Left" Width="900">
+        <StackPanel Margin="36,4,36,32" MaxWidth="1120">
 
             <TextBlock Text="Appearance" Style="{StaticResource Subtitle}" FontSize="16" Margin="0,0,0,8" />
             <Border Style="{StaticResource Card}">

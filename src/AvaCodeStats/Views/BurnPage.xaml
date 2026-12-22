@@ -12,39 +12,39 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal">
-                    <Button x:Name="Back" Style="{StaticResource IconButton}" Content="&#xE72B;" Width="32" Height="32" Margin="-8,0,4,0" Visibility="Collapsed"
-                            ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back" Click="OnBack" />
-                    <ComboBox x:Name="Picker" MinWidth="260" AutomationProperties.Name="Quotas to show" SelectionChanged="OnPick">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Label}" FontWeight="{Binding Weight}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Margin" Value="{Binding Indent}" />
-                                            <Style.Triggers>
-                                                <!-- No indent in the closed box. -->
-                                                <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="{x:Null}">
-                                                    <Setter Property="Margin" Value="0" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                </StackPanel>
-                <TextBlock x:Name="Plan" Grid.Column="1" Style="{StaticResource Caption}" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="16,0,0,0" />
-                <Border x:Name="WindowFilterHost" Grid.Column="2" Style="{StaticResource SegmentedHost}" Margin="16,0,0,0"
+                <Button x:Name="Back" Style="{StaticResource IconButton}" Content="&#xE72B;" Width="32" Height="32" Margin="-8,0,4,0" Visibility="Collapsed"
+                        ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back" Click="OnBack" />
+                <!-- As wide as its text, up to the room that the rest leaves. -->
+                <ComboBox x:Name="Picker" Grid.Column="1" MinWidth="260" HorizontalAlignment="Left" AutomationProperties.Name="Quotas to show" SelectionChanged="OnPick">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Label}" FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Margin" Value="{Binding Indent}" />
+                                        <Style.Triggers>
+                                            <!-- No indent in the closed box. -->
+                                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="{x:Null}">
+                                                <Setter Property="Margin" Value="0" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock x:Name="Plan" Grid.Column="2" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                <Border x:Name="WindowFilterHost" Grid.Column="3" Style="{StaticResource SegmentedHost}" Margin="16,0,0,0"
                         ToolTip="Filter out 5-hour and daily windows to focus on weekly and monthly trends">
                     <StackPanel Orientation="Horizontal">
                         <RadioButton x:Name="WindowAll" Style="{StaticResource Segment}" GroupName="BurnWindow" Content="All" Tag="all" Checked="OnWindowFilter" />
                         <RadioButton x:Name="WindowWeekly" Style="{StaticResource Segment}" GroupName="BurnWindow" Content="Weekly+" Tag="weekly" Checked="OnWindowFilter" />
                     </StackPanel>
                 </Border>
-                <Border x:Name="RangeHost" Grid.Column="3" Style="{StaticResource SegmentedHost}" Margin="12,0,0,0">
+                <Border x:Name="RangeHost" Grid.Column="4" Style="{StaticResource SegmentedHost}" Margin="12,0,0,0">
                     <StackPanel Orientation="Horizontal">
                         <RadioButton Style="{StaticResource Segment}" GroupName="BurnRange" Content="24 hours" Tag="24h" Checked="OnRange" />
                         <RadioButton Style="{StaticResource Segment}" GroupName="BurnRange" Content="7 days" Tag="7d" Checked="OnRange" />
@@ -86,8 +86,8 @@
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" Style="{StaticResource BodyStrong}" MaxWidth="158" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Grid.Column="1" Text="{Binding Count}" Style="{StaticResource Caption}" Margin="8,0,0,0" VerticalAlignment="Bottom" MinWidth="50" />
+                                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" Style="{StaticResource BodyStrong}" MaxWidth="{Binding NameWidth}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Count}" Style="{StaticResource Caption}" Margin="8,0,0,0" VerticalAlignment="Bottom" />
                                         </Grid>
                                         <TextBlock Grid.Column="2" Text="{Binding Value}" Style="{StaticResource BodyStrong}" Margin="8,0,0,0" />
                                         <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Detail}" Foreground="{Binding DetailBrush}"
@@ -119,7 +119,7 @@
                                     <StackPanel Margin="0,0,12,0">
                                         <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" />
                                         <TextBlock Text="{Binding Value}" Style="{StaticResource KpiValue}" Foreground="{Binding Brush}" Margin="0,2,0,0" />
-                                        <TextBlock Text="{Binding Note}" ToolTip="{Binding Note}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Note}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -134,10 +134,10 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="36" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="70" />
-                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="56" />
+                                <ColumnDefinition Width="184" />
                                 <ColumnDefinition Width="110" />
-                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="84" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="#" Style="{StaticResource Caption}" />
                             <TextBlock Grid.Column="1" Text="Quota" Style="{StaticResource Caption}" />
@@ -155,18 +155,24 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="36" />
                                                     <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="70" />
-                                                    <ColumnDefinition Width="190" />
+                                                    <ColumnDefinition Width="56" />
+                                                    <ColumnDefinition Width="184" />
                                                     <ColumnDefinition Width="110" />
-                                                    <ColumnDefinition Width="100" />
+                                                    <ColumnDefinition Width="84" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding Rank}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" Margin="0,0,24,0">
-                                                    <StackPanel Orientation="Horizontal">
+                                                    <!-- The subscription's name shortens before the quota's does. -->
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
                                                         <Ellipse Width="8" Height="8" Fill="{Binding Dot}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Body}" />
-                                                        <TextBlock Text="{Binding Sub}" Style="{StaticResource Caption}" Margin="8,0,0,0" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
-                                                    </StackPanel>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource Body}" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding Sub}" Style="{StaticResource Caption}" Margin="8,0,0,0" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
+                                                    </Grid>
                                                     <!-- Share of the quota used -->
                                                     <Grid Margin="0,6,0,0" Height="3" Visibility="{Binding UsedBar}">
                                                         <Grid.ColumnDefinitions>
@@ -237,7 +243,7 @@
                                         <StackPanel Margin="0,0,12,16">
                                             <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" />
                                             <TextBlock Text="{Binding Value}" Style="{StaticResource KpiValue}" Foreground="{Binding Brush}" Margin="0,2,0,0" />
-                                            <TextBlock Text="{Binding Note}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Note}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

@@ -236,7 +236,11 @@ public partial class BurnPage : UserControl, IPage
 
     // ---------- several quotas ----------
 
-    private sealed record GroupRow(string Name, string Count, string Value, string Detail, Brush Dot, Brush DetailBrush);
+    private sealed record GroupRow(string Name, string Count, string Value, string Detail, Brush Dot, Brush DetailBrush)
+    {
+        /// <summary>The name shortens to leave room for the count.</summary>
+        public double NameWidth => Count.Length > 0 ? 158 : 214;
+    }
 
     /// <summary>A quota in the table. Diverging (Pace): the bar shows <paramref name="Value"/> from -1 to +1 around a centre line.</summary>
     private sealed record QuotaRow(int Rank, string Name, string Sub, Brush Dot, string Left, string PaceGlyph, string Pace, Brush PaceBrush,
@@ -318,7 +322,7 @@ public partial class BurnPage : UserControl, IPage
         {
             // Pace: the quota furthest ahead of pace; Burn: the most pressing one.
             var w = _pace ? g.Items.MaxBy(x => Ended(Index(x)) ? double.MinValue : Ahead(Index(x)))! : LimitGroup.Worst(g.Items);
-            return new GroupRow(g.Name, $"{g.Items.Count} quota{(g.Items.Count == 1 ? "" : "s")}",
+            return new GroupRow(g.Name, g.Items.Count > 1 ? $"{g.Items.Count} quotas" : "",
                 _pace ? AheadText(Index(w)) : $"{w.LeftPercent} left",
                 (g.Items.Count > 1 ? $"{w.Title} · " : "") + w.PaceText, g.Dot, w.StatusBrush);
         }).ToList());
