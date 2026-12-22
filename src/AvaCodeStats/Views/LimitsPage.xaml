@@ -45,34 +45,42 @@
                                         <DataTemplate>
                                             <StackPanel>
                                                 <Rectangle Style="{StaticResource RowDivider}" Margin="12,2" />
-                                                <Button Style="{StaticResource ClickableRow}" Padding="16,9" Click="OnCardClick" ToolTip="Open the burn chart">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="220" />
-                                                            <ColumnDefinition Width="Auto" SharedSizeGroup="Left" />
-                                                            <ColumnDefinition Width="*" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <StackPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Title}" Style="{StaticResource BodyStrong}" TextTrimming="CharacterEllipsis" />
-                                                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                                                <TextBlock Text="{Binding StatusGlyph}" Style="{StaticResource Glyph}" FontSize="11" Foreground="{Binding StatusBrush}" />
-                                                                <TextBlock Text="{Binding PaceText}" Style="{StaticResource Caption}" Foreground="{Binding StatusBrush}" Margin="6,0,0,0" />
+                                                <Grid KeyboardNavigation.TabNavigation="Once">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ToggleButton Style="{StaticResource Star}" Margin="4,0,2,0" Checked="OnStar" Unchecked="OnStar" />
+                                                    <Button Grid.Column="1" TabIndex="0" Style="{StaticResource ClickableRow}" Padding="8,9,16,9" Opacity="{Binding RowOpacity}"
+                                                            Click="OnCardClick" ToolTip="Open the burn chart">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="220" />
+                                                                <ColumnDefinition Width="Auto" SharedSizeGroup="Left" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Title}" Style="{StaticResource BodyStrong}" TextTrimming="CharacterEllipsis" />
+                                                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                                                    <TextBlock Text="{Binding StatusGlyph}" Style="{StaticResource Glyph}" FontSize="11" Foreground="{Binding StatusBrush}" />
+                                                                    <TextBlock Text="{Binding PaceText}" Style="{StaticResource Caption}" Foreground="{Binding StatusBrush}" Margin="6,0,0,0" />
+                                                                </StackPanel>
                                                             </StackPanel>
-                                                        </StackPanel>
-                                                        <!-- Runs share a baseline; right-aligned so "left" lines up whatever the number's width. -->
-                                                        <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,24,0">
-                                                            <Run Text="{Binding LeftPercent, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                                            <Run Text="left" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                                        </TextBlock>
-                                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                                            <c:LimitBar Left="{Binding LeftFraction}" TimeLeft="{Binding TimeLeftFraction}" Status="{Binding Status}" Height="14" />
-                                                            <Grid Margin="0,6,0,0">
-                                                                <TextBlock Text="{Binding Usage}" Style="{StaticResource Caption}" />
-                                                                <TextBlock Text="{Binding ResetText}" ToolTip="{Binding ResetTooltip}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
-                                                            </Grid>
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Button>
+                                                            <!-- Runs share a baseline; right-aligned so "left" lines up whatever the number's width. -->
+                                                            <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,24,0">
+                                                                <Run Text="{Binding LeftPercent, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                                <Run Text="left" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                            </TextBlock>
+                                                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                                <c:LimitBar Left="{Binding LeftFraction}" TimeLeft="{Binding TimeLeftFraction}" Status="{Binding Status}" Height="14" />
+                                                                <Grid Margin="0,6,0,0">
+                                                                    <TextBlock Text="{Binding Usage}" Style="{StaticResource Caption}" />
+                                                                    <TextBlock Text="{Binding ResetText}" ToolTip="{Binding ResetTooltip}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
+                                                                </Grid>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Button>
+                                                </Grid>
                                             </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>

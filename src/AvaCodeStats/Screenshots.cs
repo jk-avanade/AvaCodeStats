@@ -61,21 +61,24 @@ internal static class Screenshots
                 await ShrinkToPageAsync(main);
                 await RenderAsync(main, Path.Combine(folder, "burn-quota.png"));
             }
+            var s = host.Settings;
+            if (s.Starred.Count > 0)
+            {
+                s.ActiveProfile = Profiles.Starred;
+                host.SaveSettings();
+                main.Height = Pages[0].Height;
+                main.Navigate("limits");
+                await ShrinkToPageAsync(main);
+                await RenderAsync(main, Path.Combine(folder, "starred.png"));
+            }
             main.Close();
 
-            host.ShowSummary();
-            var popup = host.Summary!;
-            AllowTallerThanScreen(popup);
-            KeepSizeAcrossScaling(popup);
-            // The whole list, no scrolling: size the window to its content's natural height.
-            popup.MaxHeight = double.PositiveInfinity;
-            popup.SizeToContent = SizeToContent.Manual;
-            var content = (FrameworkElement)popup.Content;
-            content.Measure(new Size(popup.ActualWidth, double.PositiveInfinity));
-            popup.Height = content.DesiredSize.Height;
-            popup.Left = OffScreen;
-            popup.Top = OffScreen;
-            await RenderAsync(popup, Path.Combine(folder, "popup.png"));
+            await PopupAsync(host, Path.Combine(folder, "popup.png"));
+            if (s.Starred.Count > 0)
+            {
+                s.TrayProfile = Profiles.Starred;
+                await PopupAsync(host, Path.Combine(folder, "popup-starred.png"));
+            }
         }
         catch (Exception e)
         {
@@ -85,6 +88,22 @@ internal static class Screenshots
         {
             Application.Current.Shutdown();
         }
+    }
+
+    /// <summary>The popup with its whole list, however long.</summary>
+    private static async Task PopupAsync(AppHost host, string path)
+    {
+        // Never activated: it hides when another window is.
+        var popup = new SummaryPopup(host) { ShowActivated = false, Left = OffScreen, Top = OffScreen };
+        popup.Show();
+        AllowTallerThanScreen(popup);
+        KeepSizeAcrossScaling(popup);
+        popup.SizeToContent = SizeToContent.Manual;
+        var content = (FrameworkElement)popup.Content;
+        content.Measure(new Size(popup.ActualWidth, double.PositiveInfinity));
+        popup.Height = Math.Ceiling(content.DesiredSize.Height) + 1; // to spare, as in ShrinkToPageAsync
+        await RenderAsync(popup, path);
+        popup.Close();
     }
 
     /// <summary>
@@ -111,7 +130,7 @@ internal static class Screenshots
     private static UsageSnapshot? WorstQuota(AppHost host)
     {
         var s = host.Settings;
-        bool InProfile(UsageSnapshot x) => s.InActiveProfile(x.ProviderId, x.AccountId);
+        bool InProfile(UsageSnapshot x) => s.Shows(s.ActiveProfile, x);
         return host.Collector.PickTray(null, x => InProfile(x) && (!s.HideShortWindows || BurnPage.IsLongWindow(x)), s.Thresholds)
             ?? host.Collector.PickTray(null, InProfile, s.Thresholds);
     }

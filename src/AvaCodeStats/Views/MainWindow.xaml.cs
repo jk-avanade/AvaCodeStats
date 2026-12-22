@@ -14,7 +14,7 @@ namespace AvaCodeStats.Views;
 internal interface IPage
 {
     string Title { get; }
-    /// <summary>Whether the Work / Personal / All switch applies to this page.</summary>
+    /// <summary>Whether the profile switch (Starred, Work, Personal, All) applies to this page.</summary>
     bool UsesProfile => true;
     void Refresh();
 }
@@ -168,6 +168,7 @@ public partial class MainWindow : Window
         _syncing = true;
         (_host.Settings.ActiveProfile switch
         {
+            Profiles.Starred => ProfileStarred,
             Profiles.Personal => ProfilePersonal,
             Profiles.Unified => ProfileUnified,
             _ => ProfileWork,
@@ -210,8 +211,7 @@ public partial class MainWindow : Window
     private void UpdateIcon()
     {
         var s = _host.Settings;
-        var snap = _host.Collector.PickTray(s.TrayKeys.GetValueOrDefault(s.TrayProfile),
-            x => s.InProfile(s.TrayProfile, x.ProviderId, x.AccountId), s.Thresholds);
+        var snap = _host.TrayQuota;
         var pace = snap is null ? null : PaceCalculator.Calculate(snap, DateTimeOffset.UtcNow, s.Thresholds);
         using var icon = RingRenderer.CreateIcon(64, snap?.UsedFraction ?? 0, pace?.PaceFraction ?? 0, pace?.Status ?? PaceStatus.Unknown, ThemeService.Current.IsDark);
         var source = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());

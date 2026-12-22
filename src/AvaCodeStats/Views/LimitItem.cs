@@ -21,6 +21,12 @@ internal sealed class LimitItem(UsageSnapshot snapshot, PaceInfo pace, DateTimeO
     public bool IsFirst { get; set; }
     /// <summary>The provider, with the account when it has several.</summary>
     public string GroupName { get; set; } = ProviderFactory.DisplayName(snapshot.ProviderId);
+    /// <summary>Has a star (see the Star style).</summary>
+    public bool Starred { get; init; }
+    /// <summary>In Starred, a quota that has lost its star is dimmed: it goes when the page is left.</summary>
+    public double RowOpacity { get; init; } = 1;
+    public string StarName => $"Star {GroupName}, {Title}";
+    public string StarTip => Starred ? "Remove from Starred" : "Add to Starred";
     /// <summary>The row in words, for screen readers.</summary>
     public string Description => $"{GroupName}, {Title}: {LeftPercent} left, {PaceText}, {ResetText}";
     public double LeftFraction => 1 - Math.Clamp(Snapshot.UsedFraction, 0, 1);
@@ -51,16 +57,20 @@ internal sealed class LimitItem(UsageSnapshot snapshot, PaceInfo pace, DateTimeO
         _ => Glyphs.Info,
     };
 
-    public static IReadOnlyList<LimitItem> For(AppHost host, string profile)
+    /// <summary>The quotas that a profile shows, and those of <paramref name="kept"/>.</summary>
+    public static IReadOnlyList<LimitItem> For(AppHost host, string profile, ICollection<SubscriptionKey>? kept = null)
     {
         var now = DateTimeOffset.UtcNow;
         var s = host.Settings;
         return host.Collector.Latest.Values
-            .Where(x => !x.Unlimited && x.Entitlement > 0 && s.InProfile(profile, x.ProviderId, x.AccountId)
-                        && s.Subscriptions.Any(c => c.Enabled && c.Provider == x.ProviderId && c.Account == x.AccountId))
+            .Where(x => s.Shows(kept?.Contains(x.Key) == true ? Profiles.Unified : profile, x))
             .OrderBy(x => x.ProviderId).ThenBy(x => x.AccountId)
             .ThenBy(x => x.PeriodEndUtc - x.PeriodStartUtc).ThenBy(x => x.MetricName)
-            .Select(x => new LimitItem(x, PaceCalculator.Calculate(x, now, s.Thresholds), now))
+            .Select(x => new LimitItem(x, PaceCalculator.Calculate(x, now, s.Thresholds), now)
+            {
+                Starred = s.IsStarred(x.Key),
+                RowOpacity = profile == Profiles.Starred && !s.IsStarred(x.Key) ? 0.5 : 1,
+            })
             .ToList();
     }
 }
@@ -71,14 +81,14 @@ internal sealed class LimitItem(UsageSnapshot snapshot, PaceInfo pace, DateTimeO
 /// </summary>
 internal sealed class LimitGroup : IKeyedRow
 {
-    private LimitGroup(AppSettings settings, string providerId, string account, string? plan, string? profile, IReadOnlyList<LimitItem> items, bool collapsed)
+    private LimitGroup(AppSettings settings, string providerId, string account, string? plan, string? profile, IReadOnlyList<LimitItem> items, bool canCollapse, bool collapsed)
     {
         Key = $"{providerId}:{account}";
         Name = ProviderFactory.DisplayName(providerId) + Privacy.Suffix(settings, providerId, account);
         Meta = string.Join("  ·  ", new[] { plan, profile }.Where(x => !string.IsNullOrEmpty(x)));
         Dot = ThemeService.Brush(ThemeService.Current.ForProvider(providerId));
         Items = items;
-        CanCollapse = items.Count > 1;
+        CanCollapse = canCollapse && items.Count > 1;
         IsCollapsed = collapsed && CanCollapse;
         foreach (var item in items) item.GroupName = Name;
         Rows = IsCollapsed ? [Worst(items)] : items;
@@ -109,11 +119,12 @@ internal sealed class LimitGroup : IKeyedRow
         .ThenBy(i => i.Snapshot.PeriodEndUtc)
         .First();
 
-    public static IReadOnlyList<LimitGroup> From(IEnumerable<LimitItem> items, AppSettings settings, bool showProfile, ICollection<string> collapsed) =>
+    /// <summary>The quotas by subscription. <paramref name="collapsed"/> holds the folded ones; null when none can be folded.</summary>
+    public static IReadOnlyList<LimitGroup> From(IEnumerable<LimitItem> items, AppSettings settings, bool showProfile, ICollection<string>? collapsed) =>
         items.GroupBy(i => (i.Snapshot.ProviderId, i.Snapshot.AccountId))
             .Select(g => new LimitGroup(settings, g.Key.ProviderId, g.Key.AccountId, g.First().Snapshot.PlanName,
                 showProfile ? Profiles.Label(settings.ProfileOf(g.Key.ProviderId, g.Key.AccountId)) : null, g.ToList(),
-                collapsed.Contains($"{g.Key.ProviderId}:{g.Key.AccountId}")))
+                collapsed is not null, collapsed?.Contains($"{g.Key.ProviderId}:{g.Key.AccountId}") == true))
             .ToList();
 
     /// <summary>Folds or unfolds the group in <paramref name="collapsed"/> (a settings list).</summary>

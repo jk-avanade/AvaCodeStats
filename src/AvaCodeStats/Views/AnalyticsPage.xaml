@@ -3,7 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:AvaCodeStats.Controls">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="36,4,36,32" MaxWidth="1120">
+        <StackPanel x:Name="Parts" Margin="36,4,36,32" MaxWidth="1120">
+            <TextBlock x:Name="Empty" Style="{StaticResource Body}" Margin="0,24,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
             <Grid Margin="0,0,0,20">
                 <TextBlock x:Name="Intro" Style="{StaticResource Caption}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,320,0" />
                 <Border Style="{StaticResource SegmentedHost}" HorizontalAlignment="Right">

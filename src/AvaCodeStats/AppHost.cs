@@ -76,6 +76,15 @@ internal sealed class AppHost : IDisposable
             where error is not null
             select $"{ProviderFactory.DisplayName(s.Provider)}: {error}"];
 
+    /// <summary>The quota that the tray ring shows: the one chosen for the tray profile, or else its quota furthest over pace.</summary>
+    public UsageSnapshot? TrayQuota =>
+        Collector.PickTray(Settings.TrayKeys.GetValueOrDefault(Settings.TrayProfile), x => Settings.Shows(Settings.TrayProfile, x), Settings.Thresholds);
+
+    /// <summary>What the Starred profile says while nothing has a star. <paramref name="how"/> is the way to the stars from there.</summary>
+    public string? NothingStarred(string profile, string how = "On the Limits page, choose All") => profile == Profiles.Starred && Settings.Starred.Count == 0
+        ? $"Nothing is starred yet. {how} and select the star beside each quota you want to follow here."
+        : null;
+
     /// <summary>What a page says when a profile has nothing to show: what went wrong, or else where to choose what to track.</summary>
     public string NothingYet(string what, string profile)
     {
@@ -160,7 +169,7 @@ internal sealed class AppHost : IDisposable
     public void ShowDashboard(string? page = null, SubscriptionKey? quota = null)
     {
         // The tray has a profile of its own: a quota that the dashboard's profile leaves out takes the dashboard to the tray's.
-        if (quota is { } q && !Settings.InActiveProfile(q.ProviderId, q.AccountId))
+        if (quota is { } q && Collector.Latest.TryGetValue(q, out var asked) && !Settings.Shows(Settings.ActiveProfile, asked))
         {
             Settings.ActiveProfile = Settings.TrayProfile;
             SaveSettings();

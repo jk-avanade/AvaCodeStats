@@ -66,11 +66,11 @@ public partial class SettingsPage : UserControl, IPage
 
         (s.ThemeMode switch { "light" => ThemeLight, "dark" => ThemeDark, _ => ThemeSystem }).IsChecked = true;
         (s.Brand == "avanade" ? BrandAvanade : BrandDefault).IsChecked = true;
-        (s.TrayProfile switch { Profiles.Personal => TrayPersonal, Profiles.Unified => TrayUnified, _ => TrayWork }).IsChecked = true;
+        (s.TrayProfile switch { Profiles.Starred => TrayStarred, Profiles.Personal => TrayPersonal, Profiles.Unified => TrayUnified, _ => TrayWork }).IsChecked = true;
 
         var quotas = new List<Choice> { new("Automatic (most over pace)", "") };
         quotas.AddRange(_host.Collector.Latest.Values
-            .Where(x => !x.Unlimited && x.Entitlement > 0 && s.InProfile(s.TrayProfile, x.ProviderId, x.AccountId))
+            .Where(x => s.Shows(s.TrayProfile, x))
             .OrderBy(x => x.ProviderId).ThenBy(x => x.AccountId).ThenBy(x => x.MetricName)
             .Select(x => new Choice($"{ProviderFactory.DisplayName(x.ProviderId)} · {x.MetricName}" + (x.AccountId == "default" ? "" : $" ({Privacy.Account(s, x.ProviderId, x.AccountId)})"), x.Key.ToString())));
         InPlace.SetItems(TrayQuota, quotas);

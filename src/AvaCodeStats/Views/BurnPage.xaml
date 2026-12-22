@@ -17,25 +17,29 @@
                 <Button x:Name="Back" Style="{StaticResource IconButton}" Content="&#xE72B;" Width="32" Height="32" Margin="-8,0,4,0" Visibility="Collapsed"
                         ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back" Click="OnBack" />
                 <!-- As wide as its text, up to the room that the rest leaves. -->
-                <ComboBox x:Name="Picker" Grid.Column="1" MinWidth="260" HorizontalAlignment="Left" AutomationProperties.Name="Quotas to show" SelectionChanged="OnPick">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding Label}" FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Margin" Value="{Binding Indent}" />
-                                        <Style.Triggers>
-                                            <!-- No indent in the closed box. -->
-                                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="{x:Null}">
-                                                <Setter Property="Margin" Value="0" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
+                <Grid Grid.Column="1" HorizontalAlignment="Left">
+                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <ComboBox x:Name="Picker" MinWidth="260" AutomationProperties.Name="Quotas to show" SelectionChanged="OnPick">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Label}" FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Margin" Value="{Binding Indent}" />
+                                            <Style.Triggers>
+                                                <!-- No indent in the closed box. -->
+                                                <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="{x:Null}">
+                                                    <Setter Property="Margin" Value="0" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <ToggleButton x:Name="Star" Grid.Column="1" Style="{StaticResource Star}" Margin="4,0,0,0" Visibility="Collapsed" Checked="OnStar" Unchecked="OnStar" />
+                </Grid>
                 <TextBlock x:Name="Plan" Grid.Column="2" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="16,0,0,0" />
                 <Border x:Name="WindowFilterHost" Grid.Column="3" Style="{StaticResource SegmentedHost}" Margin="16,0,0,0"
                         ToolTip="Filter out 5-hour and daily windows to focus on weekly and monthly trends">

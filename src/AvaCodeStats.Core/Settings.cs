@@ -9,22 +9,28 @@ namespace AvaCodeStats.Core;
 
 public static class Profiles
 {
+    /// <summary>The quotas with a star (<see cref="AppSettings.Starred"/>), from any subscription.</summary>
+    public const string Starred = "starred";
     public const string Work = "work";
     public const string Personal = "personal";
     /// <summary>Everything, regardless of profile.</summary>
     public const string Unified = "unified";
 
-    public static readonly string[] All = [Work, Personal, Unified];
+    public static readonly string[] All = [Starred, Work, Personal, Unified];
 
     public static string Label(string profile) => profile switch
     {
+        Starred => "Starred",
         Work => "Work",
         Personal => "Personal",
         _ => "All",
     };
 
     /// <summary>" in the Work profile", to go into a sentence; nothing for All.</summary>
-    public static string In(string profile) => profile is Work or Personal ? $" in the {Label(profile)} profile" : "";
+    public static string In(string profile) => profile is Starred or Work or Personal ? $" in the {Label(profile)} profile" : "";
+
+    /// <summary>Whether a profile can hold work and personal subscriptions side by side.</summary>
+    public static bool IsMixed(string profile) => profile is not (Work or Personal);
 }
 
 public sealed class SubscriptionConfig
@@ -57,10 +63,10 @@ public sealed class AppSettings
 {
     public int PollMinutes { get; set; } = 5;
 
-    /// <summary>Profile shown in the tray and dashboard: "work", "personal" or "unified".</summary>
+    /// <summary>Profile shown in the dashboard: "starred", "work", "personal" or "unified".</summary>
     public string ActiveProfile { get; set; } = Profiles.Work;
 
-    /// <summary>Profile the tray ring and the summary popup follow ("work", "personal" or "unified").</summary>
+    /// <summary>Profile the tray ring and the summary popup follow ("starred", "work", "personal" or "unified").</summary>
     public string TrayProfile { get; set; } = Profiles.Work;
 
     /// <summary>"system", "light" or "dark".</summary>
@@ -71,6 +77,9 @@ public sealed class AppSettings
 
     /// <summary>Subscriptions to track. Empty = discover GitHub CLI accounts, Claude Code and Codex on startup.</summary>
     public List<SubscriptionConfig> Subscriptions { get; set; } = [];
+
+    /// <summary>Quotas with a star, "provider:account:metric": what the Starred profile shows.</summary>
+    public List<string> Starred { get; set; } = [];
 
     /// <summary>Quota shown in the tray per profile, "provider:account:metric". Missing = the one most over pace.</summary>
     public Dictionary<string, string> TrayKeys { get; set; } = [];
@@ -126,10 +135,28 @@ public sealed class AppSettings
     public string ProfileOf(string providerId, string accountId) =>
         Subscriptions.FirstOrDefault(s => s.Provider == providerId && s.Account == accountId)?.Profile ?? Profiles.Personal;
 
-    public bool InProfile(string profile, string providerId, string accountId) =>
-        profile == Profiles.Unified || ProfileOf(providerId, accountId) == profile;
+    /// <summary>Whether a subscription is in a profile. Starred has those with a starred quota.</summary>
+    public bool InProfile(string profile, string providerId, string accountId) => profile switch
+    {
+        Profiles.Unified => true,
+        Profiles.Starred => Starred.Any(quota => quota.StartsWith($"{providerId}:{accountId}:", StringComparison.Ordinal)),
+        _ => ProfileOf(providerId, accountId) == profile,
+    };
 
-    public bool InActiveProfile(string providerId, string accountId) => InProfile(ActiveProfile, providerId, accountId);
+    /// <summary>Whether a profile shows a quota: a limited one, of a subscription that is switched on.</summary>
+    public bool Shows(string profile, UsageSnapshot quota) =>
+        !quota.Unlimited && quota.Entitlement > 0
+        && Subscriptions.Any(s => s.Enabled && s.Provider == quota.ProviderId && s.Account == quota.AccountId)
+        && (profile == Profiles.Starred ? IsStarred(quota.Key) : InProfile(profile, quota.ProviderId, quota.AccountId));
+
+    public bool IsStarred(SubscriptionKey quota) => Starred.Contains(quota.ToString());
+
+    /// <summary>Gives a quota a star, or takes it away.</summary>
+    public void Star(SubscriptionKey quota, bool on)
+    {
+        Starred.RemoveAll(q => q == quota.ToString());
+        if (on) Starred.Add(quota.ToString());
+    }
 
     /// <summary>Token log sources ("provider:account") visible in <paramref name="profile"/> (default: the active one).</summary>
     public IReadOnlySet<string> ActiveSources(string? profile = null)
@@ -237,10 +264,24 @@ public sealed class AppSettings
             foreach (var name in now.Concat(file).Select(p => p.Key).Distinct())
             {
                 var changed = !JsonNode.DeepEquals(now[name], _last[name]);
-                if ((changed ? now : file)[name] is { } value) merged[name] = value.DeepClone();
+                var value = changed ? MergeNames(now[name], _last[name], file[name]) : file[name];
+                if (value is not null) merged[name] = value.DeepClone();
             }
             return merged;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return now; } // saving matters more
+    }
+
+    /// <summary>
+    /// A setting that the app has changed. A list of names, such as the starred quotas, takes over what the app added and
+    /// removed, so that names added to the file by hand stay in it; anything else is as the app has it.
+    /// </summary>
+    private static JsonNode? MergeNames(JsonNode? now, JsonNode? last, JsonNode? file)
+    {
+        if (Names(now) is not { } mine || Names(last) is not { } before || Names(file) is not { } theirs) return now;
+        return new JsonArray([.. theirs.Except(before.Except(mine)).Union(mine.Except(before)).Select(n => JsonValue.Create(n))]);
+
+        static List<string>? Names(JsonNode? list) =>
+            list is JsonArray a && a.All(n => n?.GetValueKind() == JsonValueKind.String) ? [.. a.Select(n => n!.GetValue<string>())] : null;
     }
 }

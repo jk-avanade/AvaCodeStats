@@ -20,10 +20,13 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="AvaCodeStats" Style="{StaticResource BodyStrong}" />
-                    <Border Style="{StaticResource Aurora}" Width="40" Margin="0,5,0,0" />
+                    <Border Style="{StaticResource Aurora}" Width="40" Margin="0,5,0,-8" /> <!-- hangs below, so that the name stays level with the switch -->
                 </StackPanel>
                 <Border Grid.Column="1" Style="{StaticResource SegmentedHost}">
                     <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="Starred" Style="{StaticResource Segment}" GroupName="PopupProfile" Tag="starred" Checked="OnProfile" ToolTip="Starred" AutomationProperties.Name="Starred">
+                            <TextBlock Style="{StaticResource SegmentStar}" FontSize="13" />
+                        </RadioButton>
                         <RadioButton x:Name="Work" Style="{StaticResource Segment}" GroupName="PopupProfile" Content="Work" Tag="work" Checked="OnProfile" />
                         <RadioButton x:Name="Personal" Style="{StaticResource Segment}" GroupName="PopupProfile" Content="Personal" Tag="personal" Checked="OnProfile" />
                         <RadioButton x:Name="All" Style="{StaticResource Segment}" GroupName="PopupProfile" Content="All" Tag="unified" Checked="OnProfile" />

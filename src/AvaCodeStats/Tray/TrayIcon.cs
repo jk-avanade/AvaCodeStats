@@ -41,14 +41,9 @@ internal sealed class TrayIcon : IDisposable
         Render();
     }
 
-    private bool InTrayProfile(UsageSnapshot s) => _host.Settings.InProfile(_host.Settings.TrayProfile, s.ProviderId, s.AccountId);
-
-    public UsageSnapshot? TraySnapshot() =>
-        _host.Collector.PickTray(_host.Settings.TrayKeys.GetValueOrDefault(_host.Settings.TrayProfile), InTrayProfile, _host.Settings.Thresholds);
-
     private void Render()
     {
-        var snap = TraySnapshot();
+        var snap = _host.TrayQuota;
         var size = Forms.SystemInformation.SmallIconSize.Width;
         var profile = Profiles.Label(_host.Settings.TrayProfile);
         var dark = TaskbarIsDark();
@@ -120,7 +115,7 @@ internal sealed class TrayIcon : IDisposable
         var chosen = s.TrayKeys.GetValueOrDefault(s.TrayProfile);
         quota.Items.Add(new MenuItem { Header = "Most over pace (auto)", IsCheckable = true, IsChecked = chosen is null }
             .With(m => m.Click += (_, _) => { s.TrayKeys.Remove(s.TrayProfile); _host.SaveSettings(); }));
-        foreach (var snap in _host.Collector.Latest.Values.Where(x => InTrayProfile(x) && !x.Unlimited && x.Entitlement > 0)
+        foreach (var snap in _host.Collector.Latest.Values.Where(x => s.Shows(s.TrayProfile, x))
                      .OrderBy(x => x.ProviderId).ThenBy(x => x.AccountId).ThenBy(x => x.MetricName))
         {
             var key = snap.Key.ToString();

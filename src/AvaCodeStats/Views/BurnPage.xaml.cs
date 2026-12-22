@@ -28,6 +28,8 @@ public partial class BurnPage : UserControl, IPage
     private double _overviewOffset;
     /// <summary>Where Back goes instead when the quota was opened from another page.</summary>
     private Action? _return;
+    /// <summary>A quota without a star that Starred shows until something else is picked: it was opened, or lost its star here.</summary>
+    private SubscriptionKey? _kept;
     private string _range = "30d";
     private UsageSnapshot? _quota;
     private bool _filling;
@@ -41,6 +43,7 @@ public partial class BurnPage : UserControl, IPage
         _pace = pace;
         InitializeComponent();
         Range30.IsChecked = true;
+        Unloaded += (_, _) => _kept = null;
     }
 
     public string Title => _pace ? "Pace" : "Burn";
@@ -54,6 +57,7 @@ public partial class BurnPage : UserControl, IPage
         if (IsGroup(_scope)) _overviewOffset = Scroller.VerticalOffset;
         _return = cameFrom;
         _scope = QuotaScope(key);
+        _kept = key;
         Scroller.ScrollToTop();
         if (_host.Settings.HideShortWindows
             && _host.Collector.Latest.TryGetValue(key, out var snap)
@@ -69,7 +73,9 @@ public partial class BurnPage : UserControl, IPage
 
     private IReadOnlyList<LimitItem> FilteredItems(out int totalCount)
     {
-        var all = LimitItem.For(_host, _host.Settings.ActiveProfile);
+        var profile = _host.Settings.ActiveProfile;
+        if (profile != Profiles.Starred || _kept is not { } q || QuotaScope(q) != _scope) _kept = null;
+        var all = LimitItem.For(_host, profile, _kept is { } kept ? [kept] : null);
         totalCount = all.Count;
         return _host.Settings.HideShortWindows ? all.Where(i => IsLongWindow(i.Snapshot)).ToList() : all;
     }
@@ -108,7 +114,7 @@ public partial class BurnPage : UserControl, IPage
     {
         var s = _host.Settings;
         var items = FilteredItems(out var totalCount);
-        var groups = LimitGroup.From(items, s, false, Array.Empty<string>());
+        var groups = LimitGroup.From(items, s, false, null);
 
         // All quotas, then each subscription with its quotas under it (a single-quota subscription is just the quota).
         var scopes = new List<Scope>();
@@ -131,6 +137,7 @@ public partial class BurnPage : UserControl, IPage
         InPlace.SetItems(Picker, scopes);
         Picker.Visibility = scopes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var index = scopes.FindIndex(x => x.Id == _scope);
+        if (index < 0) _return = null; // the quota that was opened isn't in this profile, so Back doesn't lead to it
         Picker.SelectedIndex = scopes.Count == 0 ? -1 : Math.Max(0, index);
         _filling = false;
 
@@ -138,12 +145,12 @@ public partial class BurnPage : UserControl, IPage
         else
         {
             _version++;
-            Back.Visibility = Body.Visibility = Overview.Visibility = RangeHost.Visibility = Visibility.Collapsed;
+            Back.Visibility = Star.Visibility = Body.Visibility = Overview.Visibility = RangeHost.Visibility = Visibility.Collapsed;
             WindowFilterHost.Visibility = totalCount > 0 ? Visibility.Visible : Visibility.Collapsed;
             Empty.Visibility = Visibility.Visible;
             Empty.Text = totalCount > 0 && s.HideShortWindows
                 ? $"No weekly or monthly quotas{Profiles.In(s.ActiveProfile)}. Switch from Weekly+ to All to see shorter windows."
-                : _host.NothingYet("quotas", s.ActiveProfile);
+                : _host.NothingStarred(s.ActiveProfile) ?? _host.NothingYet("quotas", s.ActiveProfile);
             Plan.Text = "";
         }
     }
@@ -153,8 +160,11 @@ public partial class BurnPage : UserControl, IPage
         _scope = scope;
         if (IsGroup(scope)) _overview = scope;
         Back.Visibility = !IsGroup(scope) && (items.Count > 1 || _return is not null) ? Visibility.Visible : Visibility.Collapsed;
+        var one = items.FirstOrDefault(i => QuotaScope(i.Key) == scope);
+        Star.DataContext = one;
+        Star.Visibility = one is not null ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = Visibility.Collapsed;
-        if (!_pace && !IsGroup(scope) && items.FirstOrDefault(i => QuotaScope(i.Key) == scope) is { } one)
+        if (!_pace && one is not null)
         {
             _version++; // drop an overview still loading
             _quota = one.Snapshot;
@@ -177,7 +187,15 @@ public partial class BurnPage : UserControl, IPage
         if (_filling || Picker.SelectedItem is not Scope scope) return;
         _return = null;
         _overviewOffset = 0;
-        Show(scope.Id, FilteredItems(out _));
+        ShowScope(scope.Id);
+    }
+
+    private void OnStar(object sender, RoutedEventArgs e)
+    {
+        if (Star.DataContext is not LimitItem item || Star.IsChecked == item.Starred) return; // only filled in
+        _kept = item.Key;
+        _host.Settings.Star(item.Key, !item.Starred);
+        _host.SaveSettings();
     }
 
     private void OnBack(object sender, RoutedEventArgs e) => GoBack();
@@ -323,7 +341,7 @@ public partial class BurnPage : UserControl, IPage
         var worst = LimitGroup.Worst(items);
         OvHero.Text = over == 0 ? "On pace" : $"{over} over pace";
         OvHero.Foreground = worst.StatusBrush;
-        var groups = LimitGroup.From(order.Select(i => items[i]), s, false, Array.Empty<string>());
+        var groups = LimitGroup.From(order.Select(i => items[i]), s, false, null);
         OvSub.Text = Fmt.Count(items.Count, "quota") + (single ? $" · {groups[0].Meta}".TrimEnd(' ', '·') : $" · {Fmt.Count(groups.Count, "subscription")}");
 
         InPlace.SetItems(OvGroups, groups.Select(g =>

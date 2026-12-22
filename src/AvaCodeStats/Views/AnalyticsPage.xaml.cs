@@ -64,6 +64,10 @@ public partial class AnalyticsPage : UserControl, IPage
         {
             if (_palette != ThemeService.Current) Render(); // a new theme only needs what is already here drawn again
             var settings = _host.Settings;
+            var nothing = _host.NothingStarred(settings.ActiveProfile);
+            Empty.Text = nothing;
+            foreach (UIElement part in Parts.Children) part.Visibility = (part == Empty) == (nothing is not null) ? Visibility.Visible : Visibility.Collapsed;
+            if (nothing is not null) return;
             var tokens = _host.Collector.Tokens;
             var sources = settings.ActiveSources();
             var (from, to, bucket) = Window(_range);

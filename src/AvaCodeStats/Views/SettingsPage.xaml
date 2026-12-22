@@ -57,6 +57,7 @@
                         </StackPanel>
                         <Border Grid.Column="1" Style="{StaticResource SegmentedHost}">
                             <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="TrayStarred" Style="{StaticResource Segment}" GroupName="TrayProfile" Content="Starred" ContentTemplate="{StaticResource StarredSegment}" Tag="starred" Checked="OnTrayProfile" />
                                 <RadioButton x:Name="TrayWork" Style="{StaticResource Segment}" GroupName="TrayProfile" Content="Work" Tag="work" Checked="OnTrayProfile" />
                                 <RadioButton x:Name="TrayPersonal" Style="{StaticResource Segment}" GroupName="TrayProfile" Content="Personal" Tag="personal" Checked="OnTrayProfile" />
                                 <RadioButton x:Name="TrayUnified" Style="{StaticResource Segment}" GroupName="TrayProfile" Content="All" Tag="unified" Checked="OnTrayProfile" />

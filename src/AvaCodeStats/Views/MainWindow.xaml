@@ -56,8 +56,9 @@
                         <Border Style="{StaticResource Aurora}" Margin="0,8,0,0" />
                     </StackPanel>
                     <StackPanel x:Name="HeaderTools" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border x:Name="ProfileSwitch" Style="{StaticResource SegmentedHost}" ToolTip="Which subscriptions this window shows">
+                        <Border x:Name="ProfileSwitch" Style="{StaticResource SegmentedHost}" ToolTip="What this window shows">
                             <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="ProfileStarred" Style="{StaticResource Segment}" GroupName="Profile" Content="Starred" ContentTemplate="{StaticResource StarredSegment}" Tag="starred" Checked="OnProfile" />
                                 <RadioButton x:Name="ProfileWork" Style="{StaticResource Segment}" GroupName="Profile" Content="Work" Tag="work" Checked="OnProfile" />
                                 <RadioButton x:Name="ProfilePersonal" Style="{StaticResource Segment}" GroupName="Profile" Content="Personal" Tag="personal" Checked="OnProfile" />
                                 <RadioButton x:Name="ProfileUnified" Style="{StaticResource Segment}" GroupName="Profile" Content="All" Tag="unified" Checked="OnProfile" />

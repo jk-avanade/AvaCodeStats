@@ -87,21 +87,22 @@ public partial class SummaryPopup : Window
         _stale = false;
         var s = _host.Settings;
         _syncing = true;
-        (s.TrayProfile switch { Profiles.Personal => Personal, Profiles.Unified => All, _ => Work }).IsChecked = true;
+        (s.TrayProfile switch { Profiles.Starred => Starred, Profiles.Personal => Personal, Profiles.Unified => All, _ => Work }).IsChecked = true;
         _syncing = false;
 
         var all = LimitItem.For(_host, s.TrayProfile);
-        // Short windows nobody has touched (e.g. idle 5-hour limits) only add noise here.
-        bool Idle(LimitItem i) => i.Snapshot.Used <= 0 && i.Snapshot.PeriodEndUtc - i.Snapshot.PeriodStartUtc < TimeSpan.FromDays(1);
+        // Short windows nobody has touched (e.g. idle 5-hour limits) only add noise here, unless they have a star.
+        bool Idle(LimitItem i) => s.TrayProfile != Profiles.Starred && i.Snapshot.Used <= 0 && i.Snapshot.PeriodEndUtc - i.Snapshot.PeriodStartUtc < TimeSpan.FromDays(1);
         _idle = all.Count(Idle);
         // Worst first; grouping keeps that order, so the subscription with the worst quota comes first.
         var items = all.Where(i => !Idle(i))
             .OrderByDescending(i => AlertRules.Severity(i.Status))
             .ThenByDescending(i => i.Snapshot.UsedFraction)
             .ToList();
-        InPlace.SetItems(Groups, LimitGroup.From(items, s, s.TrayProfile == Profiles.Unified, s.CollapsedTrayGroups));
+        InPlace.SetItems(Groups, LimitGroup.From(items, s, Profiles.IsMixed(s.TrayProfile), s.TrayProfile == Profiles.Starred ? null : s.CollapsedTrayGroups));
         Empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Text = _idle > 0 ? $"Nothing used yet{Profiles.In(s.TrayProfile)}." : _host.NothingYet("limits", s.TrayProfile);
+        Empty.Text = _idle > 0 ? $"Nothing used yet{Profiles.In(s.TrayProfile)}."
+            : _host.NothingStarred(s.TrayProfile, "Open the dashboard, choose All on the Limits page") ?? _host.NothingYet("limits", s.TrayProfile);
         UpdateStatus();
     }
 

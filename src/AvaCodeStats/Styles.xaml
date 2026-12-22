@@ -96,6 +96,58 @@
         </Setter>
     </Style>
 
+    <!-- Star of a quota (LimitItem): the Starred profile shows the quotas that have one. In a row, Tab stops at the quota and
+         the left arrow key moves on to its star. -->
+    <Style x:Key="SegmentStar" TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+        <Setter Property="Text" Value="&#xE734;" />
+        <Setter Property="FontSize" Value="12" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}" Value="True">
+                <Setter Property="Text" Value="&#xE735;" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <DataTemplate x:Key="StarredSegment">
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Style="{StaticResource SegmentStar}" Margin="0,0,6,0" />
+            <TextBlock Text="{Binding}" />
+        </StackPanel>
+    </DataTemplate>
+
+    <Style x:Key="Star" TargetType="ToggleButton">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="IsChecked" Value="{Binding Starred, Mode=OneWay}" />
+        <Setter Property="ToolTip" Value="{Binding StarTip}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding StarName}" />
+        <Setter Property="AutomationProperties.AutomationId" Value="{Binding Key, StringFormat=star:{0}}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bg" Background="Transparent" CornerRadius="4">
+                        <TextBlock x:Name="Shape" Text="&#xE734;" Style="{StaticResource Glyph}" HorizontalAlignment="Center" FontSize="15" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Shape" Property="Text" Value="&#xE735;" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Hairline between rows of a group card; hidden above the first row (LimitItem.IsFirst). -->
     <Style x:Key="RowDivider" TargetType="Rectangle">
         <Setter Property="Height" Value="1" />
