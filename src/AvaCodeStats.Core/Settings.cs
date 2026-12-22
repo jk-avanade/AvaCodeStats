@@ -59,6 +59,7 @@ public sealed class SubscriptionConfig
     public string Source => $"{Provider}:{Account}";
 }
 
+/// <summary>The settings, as in settings.json. A list that is null there is an empty one.</summary>
 public sealed class AppSettings
 {
     public int PollMinutes { get; set; } = 5;
@@ -76,22 +77,22 @@ public sealed class AppSettings
     public string Brand { get; set; } = "default";
 
     /// <summary>Subscriptions to track. Empty = discover GitHub CLI accounts, Claude Code and Codex on startup.</summary>
-    public List<SubscriptionConfig> Subscriptions { get; set; } = [];
+    public List<SubscriptionConfig> Subscriptions { get; set => field = value ?? []; } = [];
 
     /// <summary>Quotas with a star, "provider:account:metric": what the Starred profile shows.</summary>
-    public List<string> Starred { get; set; } = [];
+    public List<string> Starred { get; set => field = value ?? []; } = [];
 
     /// <summary>Quota shown in the tray per profile, "provider:account:metric". Missing = the one most over pace.</summary>
-    public Dictionary<string, string> TrayKeys { get; set; } = [];
+    public Dictionary<string, string> TrayKeys { get; set => field = value ?? []; } = [];
 
     /// <summary>Subscriptions ("provider:account") folded to their most pressing quota on the Limits page.</summary>
-    public List<string> CollapsedGroups { get; set; } = [];
+    public List<string> CollapsedGroups { get; set => field = value ?? []; } = [];
 
     /// <summary>The same for the tray summary popup, which is folded separately.</summary>
-    public List<string> CollapsedTrayGroups { get; set; } = [];
+    public List<string> CollapsedTrayGroups { get; set => field = value ?? []; } = [];
 
     /// <summary>Extra or replacement model prices (USD per million tokens) for the cost estimate.</summary>
-    public List<ModelPrice> Pricing { get; set; } = [];
+    public List<ModelPrice> Pricing { get; set => field = value ?? []; } = [];
 
     public double OnPaceDays { get; set; } = 0.5;
     public double FarOverDays { get; set; } = 2.0;

@@ -202,6 +202,15 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void A_list_that_is_null_in_the_file_is_an_empty_one()
+    {
+        File.WriteAllText(_file, """{ "subscriptions": null, "starred": null, "trayKeys": null, "collapsedGroups": null, "collapsedTrayGroups": null, "pricing": null, "brand": "avanade" }""");
+        var s = AppSettings.Read(_file);
+        Assert.Equal((0, 0, 0, 0, 0, 0, "avanade"),
+            (s.Subscriptions.Count, s.Starred.Count, s.TrayKeys.Count, s.CollapsedGroups.Count, s.CollapsedTrayGroups.Count, s.Pricing.Count, s.Brand));
+    }
+
+    [Fact]
     public void Without_a_file_the_defaults_apply()
     {
         var s = AppSettings.Load(_file);
