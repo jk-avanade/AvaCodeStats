@@ -69,6 +69,37 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void Saving_keeps_edits_of_the_file_that_were_not_reloaded_yet()
+    {
+        new AppSettings { WindowWidth = 1200, CopilotLogsAccount = "octocat" }.Save(_file);
+        var s = AppSettings.Load(_file);
+        Edit(("\"pollMinutes\": 5", "\"pollMinutes\": 17"), ("\"themeMode\": \"system\"", "\"themeMode\": \"light\""), ("\"windowWidth\": 1200,", ""));
+
+        s.ThemeMode = "dark"; // changed in both places: the app's change came last
+        s.CopilotLogsAccount = null;
+        s.Save(_file);
+        s.WindowHeight = 700;
+        s.Save(_file); // the app still has the old values, but it didn't change them
+
+        var now = AppSettings.Read(_file);
+        Assert.Equal((17, "dark", null, null, 700), (now.PollMinutes, now.ThemeMode, now.CopilotLogsAccount, now.WindowWidth, now.WindowHeight));
+    }
+
+    [Fact]
+    public void A_file_corrected_after_the_start_is_not_replaced_by_the_defaults()
+    {
+        File.WriteAllText(_file, "{ \"pollMinutes\": 17, \"brand\": }");
+        var s = AppSettings.Load(_file);
+        Edit(("\"brand\": ", "\"brand\": \"avanade\" "));
+
+        s.WindowWidth = 1000;
+        s.Save(_file);
+
+        var now = AppSettings.Read(_file);
+        Assert.Equal((17, "avanade", 1000), (now.PollMinutes, now.Brand, now.WindowWidth));
+    }
+
+    [Fact]
     public void Without_a_file_the_defaults_apply()
     {
         var s = AppSettings.Load(_file);
@@ -77,5 +108,16 @@ public sealed class SettingsTests : IDisposable
         s.Save(_file);
         s.Save(_file);
         Assert.False(File.Exists(_file + ".broken"));
+    }
+
+    private void Edit(params (string Old, string New)[] edits)
+    {
+        var text = File.ReadAllText(_file);
+        foreach (var (old, with) in edits)
+        {
+            Assert.Contains(old, text);
+            text = text.Replace(old, with);
+        }
+        File.WriteAllText(_file, text);
     }
 }

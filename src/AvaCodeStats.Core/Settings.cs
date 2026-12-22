@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using AvaCodeStats.Core.Providers.Antigravity;
 using AvaCodeStats.Core.Providers.GitHubCopilot;
@@ -159,6 +160,17 @@ public sealed class AppSettings
         AllowTrailingCommas = true,
     };
 
+    /// <summary>These settings as they were last read or saved: whatever differs from it was changed in the app.</summary>
+    private JsonObject? _last;
+
+    private JsonObject ToJson() => JsonSerializer.SerializeToNode(this, Json)!.AsObject();
+
+    private static AppSettings Remember(AppSettings read)
+    {
+        read._last = read.ToJson();
+        return read;
+    }
+
     /// <summary>The settings to start with: the file's, or the defaults when there is none or it has a mistake in it.</summary>
     public static AppSettings Load(string? path = null)
     {
@@ -169,7 +181,7 @@ public sealed class AppSettings
         }
         catch (JsonException)
         {
-            return new AppSettings(); // the next save keeps a copy of the file
+            return Remember(new AppSettings()); // the next save keeps a copy of the file
         }
     }
 
@@ -177,40 +189,58 @@ public sealed class AppSettings
     public static AppSettings Read(string? path = null)
     {
         path ??= SettingsPath;
-        return File.Exists(path) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? new AppSettings() : new AppSettings();
+        var read = File.Exists(path) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) : null;
+        return Remember(read ?? new AppSettings());
     }
 
     /// <summary>Edits stay in memory and <see cref="Save"/> does nothing (screenshot mode).</summary>
     [JsonIgnore]
     public bool ReadOnly { get; set; }
 
+    /// <summary>Writes what the app has changed. Edits of the file that were not reloaded yet stay in it.</summary>
     public void Save(string? path = null)
     {
         if (ReadOnly) return;
         path ??= SettingsPath;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-        KeepIfBroken(path);
+        var now = ToJson();
+        var merged = Merge(now, path);
         // Write aside and swap in, so a crash or a concurrent save never leaves a half-written file.
         var tmp = $"{path}.tmp.{Environment.ProcessId}.{Environment.CurrentManagedThreadId}";
         try
         {
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.WriteAllText(tmp, merged.ToJsonString(Json));
             File.Move(tmp, path, overwrite: true);
         }
         finally
         {
             if (File.Exists(tmp)) File.Delete(tmp);
         }
+        _last = now;
     }
 
-    /// <summary>A file with a mistake in it holds edits that were never read: copies it to "settings.json.broken" before it is replaced.</summary>
-    private static void KeepIfBroken(string path)
+    /// <summary>
+    /// What to write: the settings that the app has changed, and for the others what the file says now. A file with a mistake
+    /// in it can't be read for that, so it is copied to "settings.json.broken" before it is replaced.
+    /// </summary>
+    private JsonObject Merge(JsonObject now, string path)
     {
         try
         {
-            try { Read(path); }
-            catch (JsonException) { File.Copy(path, path + ".broken", overwrite: true); }
+            if (!File.Exists(path)) return now;
+            JsonObject file;
+            try { file = Read(path).ToJson(); }
+            catch (JsonException) { File.Copy(path, path + ".broken", overwrite: true); return now; }
+            if (_last is null) return now;
+
+            var merged = new JsonObject();
+            foreach (var name in now.Concat(file).Select(p => p.Key).Distinct())
+            {
+                var changed = !JsonNode.DeepEquals(now[name], _last[name]);
+                if ((changed ? now : file)[name] is { } value) merged[name] = value.DeepClone();
+            }
+            return merged;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* saving matters more than the copy */ }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return now; } // saving matters more
     }
 }
