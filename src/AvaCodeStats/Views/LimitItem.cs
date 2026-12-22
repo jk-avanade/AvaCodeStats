@@ -1,4 +1,5 @@
 using System.Windows.Media;
+using AvaCodeStats.Controls;
 using AvaCodeStats.Core;
 using AvaCodeStats.Core.Providers.GitHubCopilot;
 using AvaCodeStats.Theming;
@@ -7,11 +8,12 @@ using AvaCodeStats.Tray;
 namespace AvaCodeStats.Views;
 
 /// <summary>One quota, ready to show (Limits page and summary popup).</summary>
-internal sealed class LimitItem(UsageSnapshot snapshot, PaceInfo pace, DateTimeOffset now)
+internal sealed class LimitItem(UsageSnapshot snapshot, PaceInfo pace, DateTimeOffset now) : IKeyedRow
 {
     public UsageSnapshot Snapshot { get; } = snapshot;
     public PaceInfo Pace { get; } = pace;
     public SubscriptionKey Key => Snapshot.Key;
+    public object RowKey => Key;
 
     public string Provider => ProviderFactory.DisplayName(Snapshot.ProviderId);
     public string Title => Snapshot.MetricName;
@@ -67,7 +69,7 @@ internal sealed class LimitItem(UsageSnapshot snapshot, PaceInfo pace, DateTimeO
 /// Quotas of one provider account, shown as one card. Groups and rows keep the order of the items given.
 /// Folded, the card shows only the most pressing quota: worst pace, then least left, then soonest reset.
 /// </summary>
-internal sealed class LimitGroup
+internal sealed class LimitGroup : IKeyedRow
 {
     private LimitGroup(AppSettings settings, string providerId, string account, string? plan, string? profile, IReadOnlyList<LimitItem> items, bool collapsed)
     {
@@ -85,6 +87,7 @@ internal sealed class LimitGroup
 
     /// <summary>"provider:account", as stored in the collapsed-group settings.</summary>
     public string Key { get; }
+    public object RowKey => Key;
     public string Name { get; }
     public string Meta { get; }
     public Brush Dot { get; }

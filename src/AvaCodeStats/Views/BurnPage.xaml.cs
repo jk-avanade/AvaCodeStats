@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using AvaCodeStats.Controls;
 using AvaCodeStats.Core;
@@ -126,7 +127,8 @@ public partial class BurnPage : UserControl, IPage
 
         _filling = true;
         (s.HideShortWindows ? WindowWeekly : WindowAll).IsChecked = true;
-        Picker.ItemsSource = scopes;
+        InPlace.SetItems(Picker, scopes);
+        Picker.Visibility = scopes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var index = scopes.FindIndex(x => x.Id == _scope);
         Picker.SelectedIndex = scopes.Count == 0 ? -1 : Math.Max(0, index);
         _filling = false;
@@ -194,8 +196,12 @@ public partial class BurnPage : UserControl, IPage
         }
         Refresh();
         Restore(); // at once on Burn, whose table is still there; Pace fills its table in again first
+        UpdateLayout();
+        var restored = Place();
         await _drawing;
-        if (IsGroup(_scope)) Restore();
+        if (IsGroup(_scope) && Place() == restored) Restore(); // else the user has moved on
+
+        (IInputElement?, double) Place() => (Keyboard.FocusedElement, Scroller.VerticalOffset);
 
         void Restore()
         {
@@ -244,8 +250,9 @@ public partial class BurnPage : UserControl, IPage
 
     /// <summary>A quota in the table. Diverging (Pace): the bar shows <paramref name="Value"/> from -1 to +1 around a centre line.</summary>
     private sealed record QuotaRow(int Rank, string Name, string Sub, Brush Dot, string Left, string PaceGlyph, string Pace, Brush PaceBrush,
-        string Burned, string Resets, string ResetTip, Brush Bar, double Value, bool Diverging, SubscriptionKey Key, string Description)
+        string Burned, string Resets, string ResetTip, Brush Bar, double Value, bool Diverging, SubscriptionKey Key, string Description) : IKeyedRow
     {
+        public object RowKey => Key;
         private static GridLength Star(double v) => new(Math.Max(0.0001, v), GridUnitType.Star);
         public GridLength UsedLength => Star(Math.Max(0.002, Value));
         public GridLength RestLength => Star(1 - Value);
