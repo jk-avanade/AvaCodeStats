@@ -1,5 +1,6 @@
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
+using System.Drawing.Imaging;
+using System.IO;
 using AvaCodeStats.Core;
 using AvaCodeStats.Theming;
 using Gdi = System.Drawing;
@@ -61,7 +62,23 @@ internal static class RingRenderer
                     cx + (float)(Math.Cos(angle) * (radius + thickness * 0.8f)), cy + (float)(Math.Sin(angle) * (radius + thickness * 0.8f)));
             }
         }
-        return Gdi.Icon.FromHandle(bmp.GetHicon());
+        return ToIcon(bmp);
+    }
+
+    /// <summary>
+    /// The picture as an .ico file with one PNG in it. Bitmap.GetHicon would lose the faint parts on a dark taskbar: it
+    /// multiplies their colour by their opacity, and so does whatever draws the icon.
+    /// </summary>
+    private static Gdi.Icon ToIcon(Gdi.Bitmap bmp)
+    {
+        using var png = new MemoryStream();
+        bmp.Save(png, ImageFormat.Png);
+        using var ico = new MemoryStream();
+        ico.Write([0, 0, 1, 0, 1, 0]); // an icon file, one picture
+        ico.Write([(byte)bmp.Width, (byte)bmp.Height, 0, 0, 1, 0, 32, 0, .. BitConverter.GetBytes((int)png.Length), 22, 0, 0, 0]); // which starts at 22
+        png.WriteTo(ico);
+        ico.Position = 0;
+        return new Gdi.Icon(ico);
     }
 
     private static void Arc(Gdi.Graphics g, Gdi.RectangleF r, float thickness, double from, double to, Gdi.Color c)
@@ -73,15 +90,4 @@ internal static class RingRenderer
     }
 
     private static Gdi.Color ToGdi(System.Windows.Media.Color c) => Gdi.Color.FromArgb(c.A, c.R, c.G, c.B);
-
-    public static void DestroyIcon(Gdi.Icon? icon)
-    {
-        if (icon is null) return;
-        var handle = icon.Handle;
-        icon.Dispose();
-        NativeDestroyIcon(handle);
-    }
-
-    [DllImport("user32.dll", EntryPoint = "DestroyIcon")]
-    private static extern bool NativeDestroyIcon(IntPtr handle);
 }

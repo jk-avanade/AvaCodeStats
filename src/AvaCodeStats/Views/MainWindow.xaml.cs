@@ -213,10 +213,9 @@ public partial class MainWindow : Window
         var snap = _host.Collector.PickTray(s.TrayKeys.GetValueOrDefault(s.TrayProfile),
             x => s.InProfile(s.TrayProfile, x.ProviderId, x.AccountId), s.Thresholds);
         var pace = snap is null ? null : PaceCalculator.Calculate(snap, DateTimeOffset.UtcNow, s.Thresholds);
-        var icon = RingRenderer.CreateIcon(64, snap?.UsedFraction ?? 0, pace?.PaceFraction ?? 0, pace?.Status ?? PaceStatus.Unknown, ThemeService.Current.IsDark);
+        using var icon = RingRenderer.CreateIcon(64, snap?.UsedFraction ?? 0, pace?.PaceFraction ?? 0, pace?.Status ?? PaceStatus.Unknown, ThemeService.Current.IsDark);
         var source = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
         source.Freeze();
-        RingRenderer.DestroyIcon(icon);
         Icon = source;
         AppIcon.Source = source;
     }

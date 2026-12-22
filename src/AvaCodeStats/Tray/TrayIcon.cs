@@ -71,7 +71,7 @@ internal sealed class TrayIcon : IDisposable
         }
 
         _icon.Icon = next;
-        RingRenderer.DestroyIcon(_current);
+        _current?.Dispose();
         _current = next;
         _icon.Text = tip.Length > 127 ? tip[..127] : tip;
     }
@@ -160,7 +160,7 @@ internal sealed class TrayIcon : IDisposable
         _clickTimer.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
-        RingRenderer.DestroyIcon(_current);
+        _current?.Dispose();
         _menuOwner?.Close();
     }
 }
