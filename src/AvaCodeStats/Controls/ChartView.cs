@@ -69,8 +69,14 @@ internal sealed class ChartModel
 /// </summary>
 internal sealed class ChartView : FrameworkElement
 {
+    /// <summary>Lets the mouse through, as the hover box can cover what is beside the chart.</summary>
+    private sealed class HoverLayer : DrawingVisual
+    {
+        protected override HitTestResult? HitTestCore(PointHitTestParameters hit) => null;
+    }
+
     /// <summary>The hover guide and tooltip, on top of the chart: a mouse move redraws only this.</summary>
-    private readonly DrawingVisual _hover = new();
+    private readonly HoverLayer _hover = new();
     private ChartModel? _model;
     private double[]? _hoverXs;
     private Point? _mouse;
