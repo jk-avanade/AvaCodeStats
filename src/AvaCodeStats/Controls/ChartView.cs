@@ -27,6 +27,8 @@ internal sealed class ChartSeries
     public bool InLegend { get; init; } = true;
     /// <summary>Include in the hover tooltip.</summary>
     public bool InTooltip { get; init; } = true;
+    /// <summary>A straight line between a few points, not a row of readings: the tooltip shows where the line is, not its last point.</summary>
+    public bool Straight { get; init; }
 }
 
 /// <summary>A labelled horizontal reference line (quota, even pace, budget).</summary>
@@ -105,7 +107,8 @@ internal sealed class ChartView : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e) => Hover(e.GetPosition(this));
     protected override void OnMouseLeave(MouseEventArgs e) => Hover(null);
 
-    private void Hover(Point? at)
+    /// <summary>Shows the values at a point of the chart, as when the mouse is there.</summary>
+    internal void Hover(Point? at)
     {
         _mouse = at;
         // Snapped to pixels like the chart itself, so the markers sit exactly on their lines.
@@ -114,6 +117,9 @@ internal sealed class ChartView : FrameworkElement
         using var dc = _hover.RenderOpen();
         if (_model is { } m && CanDraw) DrawHover(dc, m, ThemeService.Current);
     }
+
+    /// <summary>Where the lines and bars are, inside the axes.</summary>
+    internal Rect Plot => _plot;
 
     private bool CanDraw => ActualWidth >= 80 && ActualHeight >= 80;
 
@@ -422,10 +428,13 @@ internal sealed class ChartView : FrameworkElement
                 i = Array.FindLastIndex(s.X, v => v <= x);
                 if (i < 0 || s.Kind == SeriesKind.Bars) continue;
             }
-            rows.Add((s.Name, m.FormatValue(s.Y[i]), s.BarColors?[i] ?? s.Color));
+            var (at, value) = (s.X[i], s.Y[i]);
+            if (s.Straight && at < x && i + 1 < s.X.Length)
+                (at, value) = (x, value + (s.Y[i + 1] - value) * (x - at) / (s.X[i + 1] - at));
+            rows.Add((s.Name, m.FormatValue(value), s.BarColors?[i] ?? s.Color));
             if (s.Kind != SeriesKind.Bars)
                 dc.DrawEllipse(ThemeService.Brush(s.Color), new Pen(ThemeService.Brush(p.IsDark ? Colors.Black : Colors.White), 2),
-                    new Point(Px(s.X[i], m), Py(s.Y[i])), 4.5, 4.5);
+                    new Point(Px(at, m), Py(value)), 4.5, 4.5);
         }
         if (rows.Count == 0) return;
 

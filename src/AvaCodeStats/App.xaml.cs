@@ -5,7 +5,7 @@ namespace AvaCodeStats;
 /// <summary>
 /// Tray app. Options: --open [limits|burn|pace|cost|tokens|settings] opens the dashboard on start;
 /// --summary opens the tray summary popup; --screenshots &lt;folder&gt; saves README screenshots and exits;
-/// --tour &lt;folder&gt; saves the frames of a short tour video (see scripts/make-video.py) and exits.
+/// --tour &lt;folder&gt; films the app for the showcase video (see scripts/make-video.py) and exits.
 /// </summary>
 public partial class App : Application
 {
@@ -25,7 +25,7 @@ public partial class App : Application
             _host.StartReadOnly();
             var at = Math.Max(shots, tour);
             var folder = System.IO.Path.GetFullPath(at + 1 < e.Args.Length ? e.Args[at + 1] : tour >= 0 ? "tour" : "screenshots");
-            _ = tour >= 0 ? Screenshots.TourAsync(_host, folder) : Screenshots.RunAsync(_host, folder);
+            _ = tour >= 0 ? new Tour(_host, folder).RunAsync() : Screenshots.RunAsync(_host, folder);
             return;
         }
 

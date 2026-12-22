@@ -138,7 +138,7 @@
                         <Border Style="{StaticResource SegmentedHost}" HorizontalAlignment="Right">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton x:Name="ByModel" Style="{StaticResource Segment}" GroupName="Breakdown" Content="Model" IsChecked="True" Checked="OnBreakdown" />
-                                <RadioButton Style="{StaticResource Segment}" GroupName="Breakdown" Content="Day" Checked="OnBreakdown" />
+                                <RadioButton x:Name="ByDay" Style="{StaticResource Segment}" GroupName="Breakdown" Content="Day" Checked="OnBreakdown" />
                             </StackPanel>
                         </Border>
                     </Grid>

@@ -16,7 +16,13 @@ internal static class RingRenderer
 {
     public static Gdi.Icon CreateIcon(int size, double used, double pace, PaceStatus status, bool darkTaskbar)
     {
-        using var bmp = new Gdi.Bitmap(size, size);
+        using var bmp = Draw(size, used, pace, status, darkTaskbar);
+        return ToIcon(bmp);
+    }
+
+    internal static Gdi.Bitmap Draw(int size, double used, double pace, PaceStatus status, bool darkTaskbar)
+    {
+        var bmp = new Gdi.Bitmap(size, size);
         using (var g = Gdi.Graphics.FromImage(bmp))
         {
             g.Clear(Gdi.Color.Transparent);
@@ -62,7 +68,7 @@ internal static class RingRenderer
                     cx + (float)(Math.Cos(angle) * (radius + thickness * 0.8f)), cy + (float)(Math.Sin(angle) * (radius + thickness * 0.8f)));
             }
         }
-        return ToIcon(bmp);
+        return bmp;
     }
 
     /// <summary>

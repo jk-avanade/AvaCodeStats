@@ -346,16 +346,16 @@ public partial class BurnPage : UserControl, IPage
 
         InPlace.SetItems(OvGroups, groups.Select(g =>
         {
-            // Pace: the quota furthest ahead of pace; Burn: the most pressing one.
+            // Pace: the quota furthest ahead of pace; Burn: the most pressing one. The dot has the colour of its line in the chart.
             var w = _pace ? g.Items.MaxBy(x => Ended(Index(x)) ? double.MinValue : Ahead(Index(x)))! : LimitGroup.Worst(g.Items);
             return new GroupRow(g.Name, g.Items.Count > 1 ? Fmt.Count(g.Items.Count, "quota") : "",
                 _pace ? AheadText(Index(w)) : $"{w.LeftPercent} left",
-                (g.Items.Count > 1 ? $"{w.Title} · " : "") + w.PaceText, g.Dot, w.StatusBrush);
+                (g.Items.Count > 1 ? $"{w.Title} · " : "") + w.PaceText, ThemeService.Brush(color[Index(w)]), w.StatusBrush);
         }).ToList());
         int Index(LimitItem x) => items.IndexOf(x);
 
         // Chart: each quota's share used over time (a sawtooth across resets). Starts at the first reading when the
-        // history is shorter than the range; with many quotas the table's coloured dots are the legend.
+        // history is shorter than the range; with many quotas the coloured dots beside it and in the table are the legend.
         var series = order.Select(i => (i, points: _pace
                 ? paceLines[i].Where(x => x.At >= from).Select(x => (x.At, Value: x.Delta)).ToList()
                 : UsageAnalytics.UsedOverTime(samples[i].Where(x => x.TimestampUtc >= from),
@@ -534,7 +534,7 @@ public partial class BurnPage : UserControl, IPage
             FormatY = v => Amount(snap, v), FormatValue = v => Amount(snap, v),
         };
         m.Series.Add(new ChartSeries { Name = "Used", Color = status, X = xs.ToArray(), Y = ys.ToArray(), Kind = SeriesKind.Area, Thickness = 2.5 });
-        m.Series.Add(new ChartSeries { Name = "Even pace", Color = p.TextSecondary, X = [start, end], Y = [0, snap.Entitlement], Dashed = true, Thickness = 1.5 });
+        m.Series.Add(new ChartSeries { Name = "Even pace", Color = p.TextSecondary, X = [start, end], Y = [0, snap.Entitlement], Dashed = true, Thickness = 1.5, Straight = true });
         m.Series.Add(new ChartSeries { Name = "Projection", Color = status, X = [nowX, end], Y = [snap.Used, pace.ProjectedUsedAtReset], Dashed = true, Thickness = 2, InTooltip = false });
         m.Lines.Add(new ReferenceLine(snap.Entitlement, $"Quota {Amount(snap, snap.Entitlement)}", p.Bad));
         return m;
