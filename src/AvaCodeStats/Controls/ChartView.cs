@@ -148,7 +148,9 @@ internal sealed class ChartView : FrameworkElement
         var dataMax = m.Series.SelectMany(s => s.Y).DefaultIfEmpty(0).Max();
         var lineMax = m.Lines.Select(l => l.Y).DefaultIfEmpty(0).Max();
         _axis = ChartAxis.Fit(m.YMax ?? Math.Max(dataMax, lineMax) * 1.08, m.YMin, m.YSteps ?? (m.YMin is null ? 5 : 4));
-        var yLabels = _axis.Ticks;
+        // With nothing to measure, a scale means nothing: only the base line stays.
+        var empty = m.EmptyText is not null && (m.YMin is null ? dataMax <= 0 : !m.Series.Any(s => s.Y.Length > 0));
+        IReadOnlyList<double> yLabels = empty ? [0] : _axis.Ticks;
         var labelWidth = yLabels.Max(v => Text(m.FormatY(v), AxisFont, p.TextSecondary).Width);
 
         // The legend wraps onto more rows when the series don't fit on one.
@@ -190,10 +192,12 @@ internal sealed class ChartView : FrameworkElement
             dc.DrawText(t, new Point(Math.Min(x + 4, _plot.Right - t.Width), _plot.Top));
         }
 
-        if (m.EmptyText is { } empty && (m.YMin is null ? dataMax <= 0 : !m.Series.Any(s => s.Y.Length > 0)))
+        if (empty)
         {
-            var t = Text(empty, 13, p.TextSecondary);
-            dc.DrawText(t, new Point(_plot.Left + (_plot.Width - t.Width) / 2, _plot.Top + (_plot.Height - t.Height) / 2));
+            var t = Text(m.EmptyText!, 13, p.TextSecondary);
+            t.TextAlignment = TextAlignment.Center;
+            t.MaxTextWidth = _plot.Width;
+            dc.DrawText(t, new Point(_plot.Left, (_plot.Top + Py(0) - t.Height) / 2)); // halfway above the base line, which is in the middle on Pace
         }
     }
 
