@@ -171,4 +171,19 @@ public class ToolLogTests
         Assert.Equal(["codex", "github-copilot"], r.ByModel.Select(m => m.ProviderId).Order());
         Assert.Equal(2, r.ByModel.Single(m => m.ProviderId == "github-copilot").Sessions);
     }
+
+    [Fact]
+    public void Calls_go_to_the_local_day_they_were_made_on_in_any_order()
+    {
+        var nepal = TimeZoneInfo.CreateCustomTimeZone("Nepal", new TimeSpan(5, 45, 0), "Nepal", "Nepal");
+        var midnight = new DateTimeOffset(2026, 12, 8, 18, 15, 0, TimeSpan.Zero); // 00:00 on the 9th in Nepal
+        TokenEvent At(double seconds, long output) =>
+            new("codex:default", Guid.NewGuid().ToString(), midnight.AddSeconds(seconds), "s", "gpt-6.2-sol", 0, 0, 0, 0, output);
+
+        var r = TokenReport.Build([At(0, 1), At(-1, 10), At(1, 100), At(-600, 1000)],
+            new PriceTable(), midnight.AddHours(-24), midnight.AddHours(24), TimeSpan.FromDays(1), nepal);
+
+        Assert.Equal([midnight.AddDays(-1), midnight], r.Buckets.Select(b => b.StartUtc));
+        Assert.Equal([1010, 101], r.Buckets.Select(b => b.ByProvider["codex"].Output));
+    }
 }

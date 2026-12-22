@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace AvaCodeStats.Core.Tokens;
 
 /// <summary>USD per million tokens. Cache writes default to 1.25× (5 min) and 2× (1 h) input.</summary>
@@ -74,6 +76,7 @@ public sealed class PriceTable
     ];
 
     private readonly List<ModelPrice> _prices;
+    private readonly ConcurrentDictionary<string, ModelPrice?> _found = new();
 
     public PriceTable(IEnumerable<ModelPrice>? overrides = null)
     {
@@ -86,7 +89,9 @@ public sealed class PriceTable
     /// prices "gemini-4-neon-xhigh", but "claude-opus-5-5" doesn't price "claude-opus-5-50". Dots and dashes count as the
     /// same, since tools write versions both ways (Copilot logs "claude-opus-5.5" for Anthropic's "claude-opus-5-5").
     /// </summary>
-    public ModelPrice? Find(string model)
+    public ModelPrice? Find(string model) => _found.GetOrAdd(model, Search);
+
+    private ModelPrice? Search(string model)
     {
         var key = Key(model);
         return _prices

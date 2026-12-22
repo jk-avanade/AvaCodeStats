@@ -11,6 +11,7 @@ namespace AvaCodeStats.Core.Tokens;
 public sealed class TokenStore
 {
     private readonly string _connectionString;
+    private readonly string _rangeConnectionString;
 
     /// <summary>Largest slice of a log read into memory at once by <see cref="ScanAppended"/>.</summary>
     public int ScanChunkBytes { get; init; } = 4 * 1024 * 1024;
@@ -19,6 +20,7 @@ public sealed class TokenStore
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
         _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString();
+        _rangeConnectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString();
         using var c = Open();
         using var cmd = c.CreateCommand();
         cmd.CommandText = """
@@ -38,12 +40,21 @@ public sealed class TokenStore
         cmd.ExecuteNonQuery();
     }
 
-    private SqliteConnection Open()
+    private SqliteConnection Open() => Open(_connectionString);
+
+    /// <summary>
+    /// For reading a whole range: its rows come through the source index, so every source walks the same pages again,
+    /// and SQLite's 2 MB default cache reads most of them from the file each time. Not pooled, so the larger cache is
+    /// freed with the connection.
+    /// </summary>
+    private SqliteConnection OpenForRange() => Open(_rangeConnectionString, "PRAGMA cache_size = -16384;");
+
+    private static SqliteConnection Open(string connectionString, string pragmas = "")
     {
-        var c = new SqliteConnection(_connectionString);
+        var c = new SqliteConnection(connectionString);
         c.Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "PRAGMA busy_timeout = 5000;"; // the UI reads while a poll writes
+        cmd.CommandText = "PRAGMA busy_timeout = 5000;" + pragmas; // the UI reads while a poll writes
         cmd.ExecuteNonQuery();
         return c;
     }
@@ -125,7 +136,7 @@ public sealed class TokenStore
     public IReadOnlyList<TokenEvent> GetEvents(DateTimeOffset fromUtc, DateTimeOffset toUtc, IReadOnlySet<string>? sources = null)
     {
         if (sources is { Count: 0 }) return [];
-        using var c = Open();
+        using var c = OpenForRange();
         using var cmd = c.CreateCommand();
         var filter = "";
         if (sources is not null)

@@ -7,9 +7,6 @@ public sealed record TokenTotals(long Input, long CacheRead, long CacheWrite, lo
     public long UncachedInput => Input + CacheWrite;
 
     public static TokenTotals Zero { get; } = new(0, 0, 0, 0, CostParts.Zero);
-
-    public TokenTotals Add(TokenEvent e, CostParts c) =>
-        new(Input + e.Input, CacheRead + e.CacheRead, CacheWrite + e.CacheWrite, Output + e.Output, Cost + c);
 }
 
 public sealed record GroupTotals(string Key, string ProviderId, int Sessions, TokenTotals Totals);
@@ -32,51 +29,93 @@ public sealed class TokenReport
     public static TokenReport Build(IReadOnlyList<TokenEvent> events, PriceTable prices,
         DateTimeOffset fromUtc, DateTimeOffset toUtc, TimeSpan bucket, TimeZoneInfo zone)
     {
-        var totals = TokenTotals.Zero;
-        var standard = CostParts.Zero;
-        var fast = CostParts.Zero;
-        var byProvider = new Dictionary<string, (TokenTotals t, HashSet<string> s)>();
+        var totals = new Sum();
+        var standard = new Sum();
+        var fast = new Sum();
+        var sessions = new HashSet<(string Source, string Session)>();
+        var providerOf = new Dictionary<string, string>();
+        var byProvider = new Dictionary<string, Sum>();
         // Per tool and model: the same model used from two tools (Codex and Copilot) is two rows.
-        var byModel = new Dictionary<(string Provider, string Model), (TokenTotals t, HashSet<string> s)>();
-        var buckets = new SortedDictionary<DateTimeOffset, Dictionary<string, TokenTotals>>();
+        var byModel = new Dictionary<(string Provider, string Model), Sum>();
+        var buckets = new SortedDictionary<DateTimeOffset, Dictionary<string, Sum>>();
         var unpriced = new SortedSet<string>();
 
         var first = AlignLocal(fromUtc, bucket, zone);
         for (var b = first; b < toUtc; b = Next(b, bucket, zone)) buckets[b] = [];
 
+        var slotQuarter = long.MinValue;
+        Dictionary<string, Sum> slot = [];
         foreach (var e in events)
         {
             var c = prices.Cost(e);
             if (!c.Priced) unpriced.Add(e.Model);
-            totals = totals.Add(e, c);
-            if (e.Speed == "fast") fast += c; else standard += c;
+            totals.Add(e, c);
+            (e.Speed == "fast" ? fast : standard).Add(e, c);
+            sessions.Add((e.Source, e.SessionId));
 
-            var p = byProvider.TryGetValue(e.ProviderId, out var pv) ? pv : (TokenTotals.Zero, new HashSet<string>());
-            p.Item2.Add(e.SessionId);
-            byProvider[e.ProviderId] = (p.Item1.Add(e, c), p.Item2);
+            if (!providerOf.TryGetValue(e.Source, out var provider)) providerOf[e.Source] = provider = e.ProviderId;
+            For(byProvider, provider).Add(e, c, e.SessionId);
+            For(byModel, (provider, e.Model)).Add(e, c, e.SessionId);
 
-            var m = byModel.TryGetValue((e.ProviderId, e.Model), out var mv) ? mv : (TokenTotals.Zero, new HashSet<string>());
-            m.Item2.Add(e.SessionId);
-            byModel[(e.ProviderId, e.Model)] = (m.Item1.Add(e, c), m.Item2);
-
-            var key = AlignLocal(e.TimestampUtc, bucket, zone);
-            if (!buckets.TryGetValue(key, out var slot)) buckets[key] = slot = [];
-            slot[e.ProviderId] = slot.GetValueOrDefault(e.ProviderId, TokenTotals.Zero).Add(e, c);
+            // Time zones are whole quarter hours from UTC and change on one, so a quarter hour is always in one bucket.
+            var quarter = e.TimestampUtc.UtcTicks / (15 * TimeSpan.TicksPerMinute);
+            if (quarter != slotQuarter)
+            {
+                slotQuarter = quarter;
+                slot = For(buckets, AlignLocal(e.TimestampUtc, bucket, zone));
+            }
+            For(slot, provider).Add(e, c);
         }
 
         return new TokenReport
         {
-            Totals = totals,
-            Sessions = events.Select(e => (e.Source, e.SessionId)).Distinct().Count(),
-            ByProvider = byProvider.Select(kv => new GroupTotals(kv.Key, kv.Key, kv.Value.s.Count, kv.Value.t))
+            Totals = totals.Totals,
+            Sessions = sessions.Count,
+            ByProvider = byProvider.Select(kv => new GroupTotals(kv.Key, kv.Key, kv.Value.Sessions, kv.Value.Totals))
                 .OrderByDescending(g => g.Totals.Cost.Total).ThenByDescending(g => g.Totals.Total).ToList(),
-            ByModel = byModel.Select(kv => new GroupTotals(kv.Key.Model, kv.Key.Provider, kv.Value.s.Count, kv.Value.t))
+            ByModel = byModel.Select(kv => new GroupTotals(kv.Key.Model, kv.Key.Provider, kv.Value.Sessions, kv.Value.Totals))
                 .OrderByDescending(g => g.Totals.Cost.Total).ThenByDescending(g => g.Totals.Total).ToList(),
-            Buckets = buckets.Select(kv => new Bucket(kv.Key, kv.Value)).ToList(),
-            StandardSpeed = standard,
-            FastSpeed = fast,
+            Buckets = buckets.Select(kv => new Bucket(kv.Key, kv.Value.ToDictionary(x => x.Key, x => x.Value.Totals))).ToList(),
+            StandardSpeed = standard.Totals.Cost,
+            FastSpeed = fast.Totals.Cost,
             UnpricedModels = unpriced.ToList(),
         };
+    }
+
+    private static TValue For<TKey, TValue>(IDictionary<TKey, TValue> all, TKey key) where TValue : new()
+    {
+        if (!all.TryGetValue(key, out var value)) all[key] = value = new TValue();
+        return value;
+    }
+
+    /// <summary>Running totals, added to in place: records would be two new objects per event and total.</summary>
+    private sealed class Sum
+    {
+        private readonly HashSet<string> _sessions = [];
+        private long _input, _cacheRead, _cacheWrite, _output;
+        private double _costInput, _costCacheRead, _costCacheWrite, _costOutput, _savings, _fastPremium;
+        private bool _priced = true;
+
+        public int Sessions => _sessions.Count;
+
+        public TokenTotals Totals => new(_input, _cacheRead, _cacheWrite, _output,
+            new CostParts(_costInput, _costCacheRead, _costCacheWrite, _costOutput, _savings, _priced, _fastPremium));
+
+        public void Add(TokenEvent e, CostParts c, string? session = null)
+        {
+            _input += e.Input;
+            _cacheRead += e.CacheRead;
+            _cacheWrite += e.CacheWrite;
+            _output += e.Output;
+            _costInput += c.Input;
+            _costCacheRead += c.CacheRead;
+            _costCacheWrite += c.CacheWrite;
+            _costOutput += c.Output;
+            _savings += c.CacheSavings;
+            _fastPremium += c.FastPremium;
+            _priced &= c.Priced;
+            if (session is not null) _sessions.Add(session);
+        }
     }
 
     private static DateTimeOffset AlignLocal(DateTimeOffset utc, TimeSpan bucket, TimeZoneInfo zone)
