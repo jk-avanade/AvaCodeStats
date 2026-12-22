@@ -595,7 +595,9 @@ public partial class BurnPage : UserControl, IPage
             InLegend = false,
         });
         m.LegendExtras.Add(("This period", p.Series[0], true));
-        m.LegendExtras.Add(("Earlier periods", p.Good, true));
+        m.LegendExtras.Add(("Earlier: under 85%", p.Good, true));
+        m.LegendExtras.Add(("85% or more", p.Warn, true));
+        m.LegendExtras.Add(("Used up", p.Bad, true));
         m.Lines.Add(new ReferenceLine(100, "Whole quota", p.Bad));
         return m;
     }
