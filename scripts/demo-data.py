@@ -172,9 +172,11 @@ counts = [db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in
 db.close()
 
 subscriptions = list(dict.fromkeys((q[0], q[1]) for q in QUOTAS))
+starred = ["antigravity:default:gemini-weekly", "claude-code:default:weekly_all", "codex:default:primary_10080",  # the film sets these three
+           f"github-copilot:{WORK}:premium_interactions", "grok-bot:default:weekly"]
 (folder / "settings.json").write_text(json.dumps({
     "activeProfile": "unified", "trayProfile": "unified", "themeMode": "dark", "brand": "avanade", "startWithWindows": False,
-    "copilotLogsAccount": WORK,
+    "copilotLogsAccount": WORK, "starred": starred,
     "subscriptions": [{"provider": p, "account": a, "profile": "work" if a == WORK else "personal", "enabled": True} for p, a in subscriptions],
 }, indent=2), encoding="utf-8")
 print(f"{folder}: {counts[0]:,} readings of {len(QUOTAS)} quotas, {counts[1]:,} model calls")

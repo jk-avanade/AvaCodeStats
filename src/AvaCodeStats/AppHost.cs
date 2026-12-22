@@ -64,7 +64,6 @@ internal sealed class AppHost : IDisposable
     public bool ReadOnly { get; private set; }
 
     internal MainWindow? Dashboard => _main;
-    internal SummaryPopup? Summary => _summary;
 
     public Task RefreshAsync() => ReadOnly ? Task.CompletedTask : Collector.CollectAsync();
 

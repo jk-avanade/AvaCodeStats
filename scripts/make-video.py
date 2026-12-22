@@ -255,11 +255,53 @@ def limits(film):
     film.wait(0.75)
     film.look("group:antigravity:default", "claude-code:default:weekly_all")
     film.wait(1.0)
+    fold(film)
+    film.wait(0.9)
+
+
+def fold(film):
+    """Folds the subscription with the most quotas to its most pressing one."""
     film.point("group:antigravity:default", (0.06, 0.5))
     film.wait(0.15)
     film.click()
     film.show("limits", 1, fade=0.14)
-    film.wait(0.9)
+
+
+def starred(film):
+    """A star for three quotas; two more have one already. Then just those five, in the window and in the popup."""
+    film.say("STARRED", "Follow just the ones that matter", "A star for each, from any subscription")
+    if film.sheet.shown(film.t)[1] == 0:
+        fold(film)
+        film.wait(0.15)
+    film.look("group:antigravity:default", "codex:default:primary_10080", seconds=0.8)
+    for i, quota in enumerate(("antigravity:default:gemini-weekly", "claude-code:default:weekly_all", "codex:default:primary_10080")):
+        film.point(f"star:{quota}", seconds=0.6 if i == 0 else 0.35)
+        film.click()
+        film.show("starred", i)
+        film.wait(0.12)
+    film.wait(0.2)
+    film.look(seconds=0.75)
+    film.point("ProfileStarred", seconds=0.75)
+    film.click()
+    film.show("starred", 3)
+    film.wait(0.8)
+
+    window, k = film.sheet, 1.55
+    x = W - 20 - 380 * k
+    film.layer(corner, 3.0)
+    film.move(TRAY, 0.7)
+    film.click()
+    tray = film.add(Sheet(reel, x, FLYOUT + 40, k, bar=False, alpha=0, foot=True))
+    tray.cut(film.t, "popup", 3)
+    tray.pose.to((x, FLYOUT, k, 1), film.t, 0.28, ease_out)
+    film.wait(1.6)
+    film.click()  # the ring closes it too
+    tray.pose.to((x, FLYOUT + 40, k, 0), film.t, 0.2)
+    film.sheet = window
+    film.point("ProfileUnified", seconds=0.65)
+    film.click()
+    film.show("starred", 4)
+    film.wait(0.2)
 
 
 def burn(film):
@@ -415,7 +457,8 @@ def looks(film):
     if not film.sheet.shown(film.t)[0].startswith("settings"):
         open_settings(film)
     film.say("YOUR LOOK", "Light or dark, Default or Avanade")
-    film.look("ThemeSystem", "BrandAvanade", "StartWithWindows", "TrayQuota", seconds=0.8)
+    film.look("ThemeSystem", "BrandAvanade", "StartWithWindows", "TrayQuota", seconds=0.8, ahead=0.8)
+    film.wait(0.7)  # until the page has scrolled back
     for i, choice in enumerate(("ThemeLight", "BrandDefault", "ThemeDark", "BrandAvanade"), 1):
         film.point(choice, seconds=0.55 if i == 1 else 0.3)
         film.click()
@@ -451,8 +494,8 @@ def ending(film):
     film.wait(3.8)
 
 
-SCENES = [opening, question, ring, alerts, popup, dashboard, limits, burn, quota, pace, profiles, cost, tokens, keyboard, size, settings, looks, ending]
-SHORT = [opening, ring, popup, dashboard, burn, quota, pace, profiles, looks, ending]  # for the GIF
+SCENES = [opening, question, ring, alerts, popup, dashboard, limits, starred, burn, quota, pace, profiles, cost, tokens, keyboard, size, settings, looks, ending]
+SHORT = [opening, ring, popup, dashboard, starred, burn, quota, pace, profiles, looks, ending]  # for the GIF
 
 
 def direct(scenes):

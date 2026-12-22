@@ -102,8 +102,9 @@ internal sealed class Tour(AppHost host, string folder)
         Screenshots.KeepSizeAcrossScaling(popup);
         popup.Show();
         await ShootAsync("popup", popup);
-        foreach (var profile in new[] { popup.Work, popup.Personal, popup.All })
+        foreach (var profile in new[] { popup.Work, popup.Personal, popup.Starred, popup.All })
         {
+            popup.MaxHeight = profile == popup.Starred ? 620 : 566; // the whole list in Starred, and else as much as the video has room for
             profile.IsChecked = true;
             await ShootAsync("popup", popup);
         }
@@ -120,12 +121,25 @@ internal sealed class Tour(AppHost host, string folder)
         main.Show();
         await Screenshots.MoveOffScreenAsync(main, Width, Height);
 
-        // Limits: fold the subscription with the most quotas.
+        // Limits: fold the subscription with the most quotas. Then give the first three of the starred quotas their star,
+        // which they don't have yet, and show the Starred profile.
+        var stars = host.Settings.Starred.Take(3).ToList();
+        host.Settings.Starred.RemoveRange(0, stars.Count);
         main.Navigate("limits");
         await ShootAsync("limits", main);
         host.Settings.CollapsedGroups.AddRange(host.Settings.CollapsedTrayGroups);
         host.SaveSettings();
         await ShootAsync("limits", main);
+        foreach (var star in stars)
+        {
+            main.Host.Descendants<ToggleButton>().First(b => AutomationProperties.GetAutomationId(b) == $"star:{star}").IsChecked = true;
+            await ShootAsync("starred", main);
+        }
+        foreach (var profile in new[] { main.ProfileStarred, main.ProfileUnified })
+        {
+            profile.IsChecked = true;
+            await ShootAsync("starred", main);
+        }
 
         // Burn: the pointer goes over the chart, another range, the short windows too and off again, and down to the table.
         main.Navigate("burn");
