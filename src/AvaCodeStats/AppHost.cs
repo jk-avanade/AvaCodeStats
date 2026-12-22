@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
 using AvaCodeStats.Core;
@@ -83,11 +85,18 @@ internal sealed class AppHost : IDisposable
         else if (!themeChanged) RaiseChanged();
     }
 
-    public void ReloadSettings()
+    /// <summary>Reads the settings file again. If that fails, the current settings stay; returns what is wrong with the file.</summary>
+    public string? ReloadSettings()
     {
-        Settings = AppSettings.Load();
+        AppSettings read;
+        try { read = AppSettings.Read(); }
+        catch (JsonException e) { return $"line {e.LineNumber + 1} of the file has a mistake"; }
+        catch (IOException) { return "another program is using the file"; }
+        read.CopilotSignedIn = Settings.CopilotSignedIn; // until it is looked up again
+        Settings = read;
         ThemeService.Apply(Settings);
         _ = ApplySettingsAsync();
+        return null;
     }
 
     private async Task ApplySettingsAsync()
@@ -180,7 +189,7 @@ internal sealed class AppHost : IDisposable
 
     public static void OpenSettingsFile()
     {
-        if (!System.IO.File.Exists(AppSettings.SettingsPath)) new AppSettings().Save();
+        if (!File.Exists(AppSettings.SettingsPath)) new AppSettings().Save();
         Process.Start(new ProcessStartInfo(AppSettings.SettingsPath) { UseShellExecute = true });
     }
 

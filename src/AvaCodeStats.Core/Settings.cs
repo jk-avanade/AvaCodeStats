@@ -154,20 +154,32 @@ public sealed class AppSettings
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        // People edit the file by hand, and the README's example has comments.
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
     };
 
-    public static AppSettings Load()
+    /// <summary>The settings to start with: the file's, or the defaults when there is none or it has a mistake in it.</summary>
+    public static AppSettings Load(string? path = null)
     {
+        path ??= SettingsPath;
         try
         {
-            if (File.Exists(SettingsPath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath), Json) ?? new AppSettings();
+            return Read(path);
         }
         catch (JsonException)
         {
-            // Keep running on a broken file; the user can fix it via "Open settings".
+            // Keep running, with a copy for the user to correct: the next save replaces the file.
+            File.Copy(path, path + ".broken", overwrite: true);
+            return new AppSettings();
         }
-        return new AppSettings();
+    }
+
+    /// <summary>The settings in the file, or the defaults when there is none. A mistake in it throws a <see cref="JsonException"/>.</summary>
+    public static AppSettings Read(string? path = null)
+    {
+        path ??= SettingsPath;
+        return File.Exists(path) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? new AppSettings() : new AppSettings();
     }
 
     /// <summary>Edits stay in memory and <see cref="Save"/> does nothing (screenshot mode).</summary>

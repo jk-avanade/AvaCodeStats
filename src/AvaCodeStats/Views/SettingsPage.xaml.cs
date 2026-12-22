@@ -1,7 +1,9 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using AvaCodeStats.Controls;
 using AvaCodeStats.Core;
 using AvaCodeStats.Theming;
 
@@ -17,9 +19,12 @@ public partial class SettingsPage : UserControl, IPage
     {
         _host = host;
         InitializeComponent();
-        PollMinutes.ItemsSource = new[] { 1, 2, 5, 10, 15, 30, 60 }.Select(m => new Choice(m == 1 ? "1 minute" : $"{m} minutes", m)).ToList();
         _thresholdSave.Tick += (_, _) => { _thresholdSave.Stop(); _host.Settings.Save(); };
-        Unloaded += (_, _) => { if (_thresholdSave.IsEnabled) { _thresholdSave.Stop(); _host.Settings.Save(); } };
+        Unloaded += (_, _) =>
+        {
+            if (_thresholdSave.IsEnabled) { _thresholdSave.Stop(); _host.Settings.Save(); }
+            ReloadResult.Text = "";
+        };
     }
 
     public string Title => "Settings";
@@ -31,29 +36,31 @@ public partial class SettingsPage : UserControl, IPage
     }
 
     /// <summary>Editable view of one subscription; edits save immediately.</summary>
-    private sealed class SubscriptionRow(SubscriptionConfig config, AppHost host)
+    private sealed record SubscriptionRow(SubscriptionConfig Config, AppHost Host, Color Colour)
     {
-        public string Name => ProviderFactory.DisplayName(config.Provider) + Privacy.Suffix(host.Settings, config.Provider, config.Account);
-        public string Source => config.Provider + ":" + Privacy.Account(host.Settings, config.Provider, config.Account);
-        public Brush Dot => ThemeService.Brush(ThemeService.Current.ForProvider(config.Provider));
-        public string[] ProfileChoices { get; } = ["Work", "Personal"];
+        private static readonly string[] Choices = ["Work", "Personal"];
+
+        public string Name => ProviderFactory.DisplayName(Config.Provider) + Privacy.Suffix(Host.Settings, Config.Provider, Config.Account);
+        public string Source => Config.Provider + ":" + Privacy.Account(Host.Settings, Config.Provider, Config.Account);
+        public Brush Dot => ThemeService.Brush(Colour);
+        public string[] ProfileChoices => Choices;
 
         public string Profile
         {
-            get => Profiles.Label(config.Profile);
-            set { config.Profile = value == "Work" ? Profiles.Work : Profiles.Personal; host.SaveSettings(); }
+            get => Profiles.Label(Config.Profile);
+            set { Config.Profile = value == "Work" ? Profiles.Work : Profiles.Personal; Host.SaveSettings(); }
         }
 
         public bool Enabled
         {
-            get => config.Enabled;
-            set { config.Enabled = value; host.SaveSettings(providersChanged: true); }
+            get => Config.Enabled;
+            set { Config.Enabled = value; Host.SaveSettings(providersChanged: true); }
         }
     }
 
+    /// <summary>Also runs while a control here is in use: it changes only what differs from the settings.</summary>
     public void Refresh()
     {
-        if (IsLoaded && IsKeyboardFocusWithin) return; // the user is editing; the controls already show their choice
         _loading = true;
         var s = _host.Settings;
 
@@ -66,7 +73,7 @@ public partial class SettingsPage : UserControl, IPage
             .Where(x => !x.Unlimited && x.Entitlement > 0 && s.InProfile(s.TrayProfile, x.ProviderId, x.AccountId))
             .OrderBy(x => x.ProviderId).ThenBy(x => x.AccountId).ThenBy(x => x.MetricName)
             .Select(x => new Choice($"{ProviderFactory.DisplayName(x.ProviderId)} · {x.MetricName}" + (x.AccountId == "default" ? "" : $" ({Privacy.Account(s, x.ProviderId, x.AccountId)})"), x.Key.ToString())));
-        TrayQuota.ItemsSource = quotas;
+        InPlace.SetItems(TrayQuota, quotas);
         var chosen = s.TrayKeys.GetValueOrDefault(s.TrayProfile) ?? "";
         TrayQuota.SelectedItem = quotas.FirstOrDefault(q => (string)q.Value == chosen) ?? quotas[0];
         StartWithWindows.IsChecked = StartupRegistration.IsEnabled;
@@ -77,10 +84,13 @@ public partial class SettingsPage : UserControl, IPage
         CriticalValue.Text = Percent(s.CriticalAtPercent);
         FarOverPace.IsChecked = s.NotifyWhenFarOverPace;
 
-        Subscriptions.ItemsSource = s.Subscriptions.Select(c => new SubscriptionRow(c, _host)).ToList();
+        InPlace.SetItems(Subscriptions, s.Subscriptions.Select(c => new SubscriptionRow(c, _host, ThemeService.Current.ForProvider(c.Provider))).ToList());
 
-        var polls = (List<Choice>)PollMinutes.ItemsSource;
-        PollMinutes.SelectedItem = polls.FirstOrDefault(p => (int)p.Value == s.PollMinutes) ?? polls[2];
+        // The settings file can have an interval that isn't one of the usual ones.
+        var interval = Math.Max(1, s.PollMinutes);
+        var intervals = new[] { 1, 2, 5, 10, 15, 30, 60 }.Union([interval]).Order().Select(m => new Choice(Fmt.Count(m, "minute"), m)).ToList();
+        InPlace.SetItems(PollMinutes, intervals);
+        PollMinutes.SelectedItem = intervals.First(c => c.Value.Equals(interval));
         CodexLive.IsChecked = s.CodexLiveUsage;
         _loading = false;
     }
@@ -156,6 +166,14 @@ public partial class SettingsPage : UserControl, IPage
     }
 
     private void OnOpenSettings(object sender, RoutedEventArgs e) => AppHost.OpenSettingsFile();
-    private void OnReload(object sender, RoutedEventArgs e) => _host.ReloadSettings();
+
+    private void OnReload(object sender, RoutedEventArgs e)
+    {
+        var problem = _host.ReloadSettings();
+        ReloadResult.Text = problem is null ? $"Reloaded at {DateTime.Now:HH:mm:ss}" : $"Not reloaded: {problem}. Your settings are as they were.";
+        ReloadResult.SetResourceReference(TextBlock.ForegroundProperty, problem is null ? "TextFillColorSecondaryBrush" : "StatusWarnBrush");
+        UIElementAutomationPeer.CreatePeerForElement(ReloadResult).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
     private void OnOpenData(object sender, RoutedEventArgs e) => AppHost.OpenDataFolder();
 }

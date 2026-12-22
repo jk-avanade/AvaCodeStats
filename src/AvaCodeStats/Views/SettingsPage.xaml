@@ -147,11 +147,13 @@
                     </Grid>
                     <CheckBox x:Name="CodexLive" Margin="0,0,0,16" Click="OnCodexLive"
                               Content="Read Codex limits live from ChatGPT (otherwise only from Codex's logs)" />
-                    <StackPanel Orientation="Horizontal">
+                    <DockPanel>
                         <Button Content="Open settings file" Click="OnOpenSettings" />
                         <Button Content="Reload settings" Margin="8,0,0,0" Click="OnReload" />
                         <Button Content="Open data folder" Margin="8,0,0,0" Click="OnOpenData" />
-                    </StackPanel>
+                        <TextBlock x:Name="ReloadResult" Style="{StaticResource Caption}" Margin="16,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </DockPanel>
                 </StackPanel>
             </Border>
         </StackPanel>

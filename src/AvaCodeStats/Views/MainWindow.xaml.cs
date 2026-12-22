@@ -49,14 +49,15 @@ public partial class MainWindow : Window
     private void FitToScreen()
     {
         var area = SystemParameters.WorkArea;
-        var s = _host.Settings;
+        var last = _host.Settings;
         MinWidth = Math.Min(MinWidth, area.Width);
         MinHeight = Math.Min(MinHeight, area.Height);
-        Width = Math.Clamp(s.WindowWidth ?? 1240, MinWidth, area.Width * 0.95);
-        Height = Math.Clamp(s.WindowHeight ?? 880, MinHeight, area.Height * 0.95);
-        if (s.WindowMaximized) WindowState = WindowState.Maximized;
+        Width = Math.Clamp(last.WindowWidth ?? 1240, MinWidth, area.Width * 0.95);
+        Height = Math.Clamp(last.WindowHeight ?? 880, MinHeight, area.Height * 0.95);
+        if (last.WindowMaximized) WindowState = WindowState.Maximized;
         Closing += (_, _) =>
         {
+            var s = _host.Settings; // others than above when the file was reloaded meanwhile
             var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
             s.WindowWidth = Math.Round(bounds.Width);
             s.WindowHeight = Math.Round(bounds.Height);
