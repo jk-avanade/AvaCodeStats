@@ -139,9 +139,10 @@ def calls(source, per_day, size, models):
 
 folder = Path(sys.argv[1] if len(sys.argv) > 1 else "artifacts/demo")
 folder.mkdir(parents=True, exist_ok=True)
-settings = folder / "settings.json"
-if any(folder.iterdir()) and not (settings.exists() and WORK in settings.read_text(encoding="utf-8")):
+marker = folder / "made-up.txt"  # without it, nothing here is replaced and --tour doesn't film
+if any(folder.iterdir()) and not marker.exists():
     sys.exit(f"{folder} holds other files; choose a folder of its own.")
+marker.write_text("The usage in this folder is made up, by scripts/demo-data.py.\n", encoding="utf-8")
 for name in ("usage.db", "usage.db-wal", "usage.db-shm"):
     (folder / name).unlink(missing_ok=True)
 
@@ -171,7 +172,7 @@ counts = [db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in
 db.close()
 
 subscriptions = list(dict.fromkeys((q[0], q[1]) for q in QUOTAS))
-settings.write_text(json.dumps({
+(folder / "settings.json").write_text(json.dumps({
     "activeProfile": "unified", "trayProfile": "unified", "themeMode": "dark", "brand": "avanade", "startWithWindows": False,
     "copilotLogsAccount": WORK,
     "subscriptions": [{"provider": p, "account": a, "profile": "work" if a == WORK else "personal", "enabled": True} for p, a in subscriptions],

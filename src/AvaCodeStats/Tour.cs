@@ -21,7 +21,8 @@ namespace AvaCodeStats;
 /// --tour &lt;folder&gt;: films the app for the showcase video. A visit to every page is played in the real windows, off screen,
 /// and each step is saved as a picture: a page before and after a click, the pointer on its way over a chart, a window that
 /// gets narrower. The manifest (tour.json) says where the controls are in each picture, so the video can point at them and
-/// zoom in. scripts/make-video.py turns it all into docs/tour.mp4 and docs/tour.gif.
+/// zoom in. scripts/make-video.py turns it all into docs/tour.mp4 and docs/tour.gif. Those are public, so it only films
+/// made-up usage (scripts/demo-data.py).
 /// </summary>
 internal sealed class Tour(AppHost host, string folder)
 {
@@ -46,6 +47,8 @@ internal sealed class Tour(AppHost host, string folder)
         var failed = false;
         try
         {
+            if (!File.Exists(Path.Combine(AppSettings.DataDirectory, "made-up.txt")))
+                throw new InvalidOperationException("--tour only films made-up usage. Run scripts/showcase.ps1, or set AVACODESTATS_DATA to a folder made by scripts/demo-data.py.");
             Directory.CreateDirectory(folder);
             foreach (var old in Directory.GetFiles(folder, "*.png")) File.Delete(old);
             Screenshots.Prepare(host);
@@ -112,7 +115,7 @@ internal sealed class Tour(AppHost host, string folder)
         host.Settings.WindowMaximized = false;
         var main = new MainWindow(host)
         {
-            ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = Screenshots.OffScreen, Top = Screenshots.OffScreen,
+            ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = Screenshots.OffScreen, Top = Screenshots.OffScreen,
         };
         main.Show();
         await Screenshots.MoveOffScreenAsync(main, Width, Height);

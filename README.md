@@ -108,7 +108,7 @@ dotnet run --project src/AvaCodeStats -- --screenshots docs/screenshots   # rege
 
 `--screenshots` renders every page and the popup from your recorded data, off screen, and exits, with Burn and Pace on Weekly+. Account logins show as `work-account` / `personal-account`, nothing is polled and settings are not saved, so it can run next to the tray instance.
 
-The showcase video doesn't use your data: `showcase.ps1` makes up two months of usage (`demo-data.py`), films the app on it (`--tour`) and cuts the film (`make-video.py`, whose scenes read like a script).
+The showcase video doesn't use your data: `showcase.ps1` makes up two months of usage (`demo-data.py`), films the app on it (`--tour`, which refuses anything else) and cuts the film (`make-video.py`, whose scenes read like a script).
 
 Then use **Start with Windows** in the tray menu.
 
