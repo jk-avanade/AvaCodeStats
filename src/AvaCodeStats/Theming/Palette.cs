@@ -117,7 +117,7 @@ internal sealed record Palette(
         Hero: C("#FFFFFFFF"),
         Claude: C("#E08A6A"), Codex: C("#D5D8DE"), Copilot: C("#A99CF5"), Antigravity: C("#8AB4F8"), Grok: C("#5FD3BD"),
         Series: Cs("#60A5FA", "#E08A6A", "#A99CF5", "#4CC777", "#F2B33D", "#38BDF8", "#F472B6", "#9A9A9A"),
-        TypeShades: Cs("#6B7079", "#3A3E45", "#A4AAB2", "#F2F3F5"),
+        TypeShades: Cs("#80868F", "#565C66", "#B2B8C0", "#F2F3F5"),
         OverPaceTint: C("#24F2B33D"), FarOverPaceTint: C("#38E34948"), OtherLine: C("#808080"));
 
     // Avanade: tokens from the Avanade design system (clients/avanade/avanade-design).
@@ -132,7 +132,7 @@ internal sealed record Palette(
         Hero: C("#C24400"),
         Claude: C("#FF5800"), Codex: C("#2A6DC8"), Copilot: C("#CE0569"), Antigravity: C("#0B8BB8"), Grok: C("#14A085"),
         Series: Cs("#FF5800", "#2A6DC8", "#CE0569", "#C98A00", "#14A085", "#6250D6", "#C80000", "#0B8BB8"),
-        TypeShades: Cs("#FF9A63", "#FFE4D6", "#C24400", "#7A2B00"),
+        TypeShades: Cs("#FF9A63", "#FFC2A1", "#C24400", "#7A2B00"),
         AccentFill: C("#C24400"), AccentText: C("#A83B00"),
         Aurora: Cs("#CE0569", "#FF5800"), OtherLine: C("#929292"));
 
@@ -144,7 +144,7 @@ internal sealed record Palette(
         Hero: C("#FF7A33"),
         Claude: C("#F05000"), Codex: C("#3D84E0"), Copilot: C("#D9348A"), Antigravity: C("#1E92BF"), Grok: C("#14A085"),
         Series: Cs("#F05000", "#3D84E0", "#D9348A", "#B88000", "#14A085", "#8F84EA", "#E34948", "#1E92BF"),
-        TypeShades: Cs("#FF9A63", "#4C2A1A", "#FFC2A1", "#FF5800"),
+        TypeShades: Cs("#FF9A63", "#A83B00", "#FFC2A1", "#FF5800"),
         AccentFill: C("#FF9A63"), AccentText: C("#FFC2A1"),
         Aurora: Cs("#CE0569", "#FF5800"),
         OverPaceTint: C("#26E0A526"), FarOverPaceTint: C("#38E34948"), OtherLine: C("#A6A6A6"));
