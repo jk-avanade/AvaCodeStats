@@ -410,7 +410,8 @@ public partial class BurnPage : UserControl, IPage
                 runningOut.FirstOrDefault() is { } first ? $"{Short(first)} · {first.Pace.ProjectedExhaustionUtc!.Value.ToLocalTime():ddd d MMM HH:mm}" : "none at the current pace",
                 runningOut.Count > 0 ? (Brush)FindResource("StatusBadBrush") : text),
             new Kpi("Lowest left", lowest.LeftPercent, Short(lowest), lowest.StatusBrush),
-            new Kpi("Soonest reset", Fmt.Countdown(soonest.Snapshot.PeriodEndUtc - DateTimeOffset.UtcNow), Short(soonest), text),
+            soonest.HasReset ? new Kpi("Soonest reset", "–", "all have reset; waiting for new readings", text)
+                : new Kpi("Soonest reset", Fmt.Countdown(soonest.Snapshot.PeriodEndUtc - nowUtc), Short(soonest), text),
             new Kpi($"Most burned, {rangeLabel}", $"{burned[most] * 100:0.#}%", Short(items[most]), text),
         });
 
@@ -425,7 +426,7 @@ public partial class BurnPage : UserControl, IPage
                 _pace && Ended(i) ? Glyphs.Info : it.StatusGlyph, _pace && Ended(i) ? "Waiting for a reading" : it.PaceText,
                 _pace && Ended(i) ? (Brush)FindResource("TextFillColorSecondaryBrush") : it.StatusBrush,
                 _pace ? (average[i] is { } a ? Fmt.Signed(a) : "–") : $"{burned[i] * 100:0.#}%",
-                Fmt.Countdown(it.Snapshot.PeriodEndUtc - nowUtc), it.ResetTooltip,
+                Ended(i) ? "Has reset" : Fmt.Countdown(it.Snapshot.PeriodEndUtc - nowUtc), it.ResetTooltip,
                 _pace ? it.StatusBrush : ThemeService.Brush(color[i], 200),
                 _pace ? Ahead(i) : Math.Clamp(it.Snapshot.UsedFraction, 0, 1), _pace, it.Key, it.Description);
         }).ToList());
@@ -483,7 +484,8 @@ public partial class BurnPage : UserControl, IPage
             new Kpi("Last 24 hours", last24 is { } b ? Amount(snap, b) : "–",
                 last24 is { } b2 && pace.DailyAllowance > 0 ? $"{b2 / pace.DailyAllowance:P0} of a day's pace" : "collecting history…",
                 Warn(last24 is { } b3 && b3 > pace.DailyBudgetLeft) ?? text),
-            new Kpi("Resets in", Fmt.Countdown(snap.PeriodEndUtc - now), $"{end:ddd d MMM HH:mm}", text),
+            item.HasReset ? new Kpi("Has reset", $"{end:HH:mm}", $"{end:ddd d MMM}; waiting for a new reading", text)
+                : new Kpi("Resets in", Fmt.Countdown(snap.PeriodEndUtc - now), $"{end:ddd d MMM HH:mm}", text),
         });
 
         Chart.Model = TabDaily.IsChecked == true ? DailyModel(snap, samples, pace)
