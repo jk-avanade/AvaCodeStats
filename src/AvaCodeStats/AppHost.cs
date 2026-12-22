@@ -150,6 +150,13 @@ internal sealed class AppHost : IDisposable
     /// <summary>Opens the dashboard on a page or on one quota's burn; without either, where it was (Limits at first).</summary>
     public void ShowDashboard(string? page = null, SubscriptionKey? quota = null)
     {
+        // The tray has a profile of its own: a quota that the dashboard's profile leaves out takes the dashboard to the tray's.
+        if (quota is { } q && !Settings.InActiveProfile(q.ProviderId, q.AccountId))
+        {
+            Settings.ActiveProfile = Settings.TrayProfile;
+            SaveSettings();
+        }
+
         var opening = _main is null;
         if (_main is null)
         {
