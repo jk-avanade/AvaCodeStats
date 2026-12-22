@@ -36,7 +36,6 @@ public partial class MainWindow : Window
         Closed += (_, _) => { _host.Changed -= OnChanged; ThemeService.Changed -= OnThemeChanged; };
         SyncProfile();
         UpdateIcon();
-        NavLimits.IsChecked = true;
     }
 
     /// <summary>
@@ -78,8 +77,8 @@ public partial class MainWindow : Window
 
     internal void ShowBurn(SubscriptionKey key)
     {
+        ((BurnPage)Page("burn")).Select(key);
         Navigate("burn");
-        (_current as BurnPage)?.Select(key);
     }
 
     private void OnNav(object sender, RoutedEventArgs e)
@@ -88,22 +87,23 @@ public partial class MainWindow : Window
         Show(page);
     }
 
+    private IPage Page(string name)
+    {
+        if (_pages.TryGetValue(name, out var page)) return page;
+        return _pages[name] = name switch
+        {
+            "burn" => new BurnPage(_host),
+            "pace" => new BurnPage(_host, pace: true),
+            "cost" => new AnalyticsPage(_host, AnalyticsPage.CostMode),
+            "tokens" => new AnalyticsPage(_host, AnalyticsPage.TokensMode),
+            "settings" => new SettingsPage(_host),
+            _ => new LimitsPage(_host, this),
+        };
+    }
+
     private void Show(string name)
     {
-        if (!_pages.TryGetValue(name, out var page))
-        {
-            page = name switch
-            {
-                "burn" => new BurnPage(_host),
-                "pace" => new BurnPage(_host, pace: true),
-                "cost" => new AnalyticsPage(_host, AnalyticsPage.CostMode),
-                "tokens" => new AnalyticsPage(_host, AnalyticsPage.TokensMode),
-                "settings" => new SettingsPage(_host),
-                _ => new LimitsPage(_host, this),
-            };
-            _pages[name] = page;
-        }
-        _current = page;
+        var page = _current = Page(name);
         Host.Content = page;
         PageTitle.Text = page.Title;
         ProfileSwitch.Visibility = page.UsesProfile ? Visibility.Visible : Visibility.Hidden;
@@ -121,8 +121,9 @@ public partial class MainWindow : Window
 
     private void OnThemeChanged()
     {
-        foreach (var p in _pages.Values) p.Refresh();
-        UpdateIcon();
+        // The pages out of view too, or they would open in the old colours for a moment.
+        foreach (var p in _pages.Values) if (p != _current) p.Refresh();
+        OnChanged();
     }
 
     private void SyncProfile()

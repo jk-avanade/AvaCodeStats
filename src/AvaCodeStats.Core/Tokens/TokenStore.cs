@@ -12,6 +12,10 @@ public sealed class TokenStore
 {
     private readonly string _connectionString;
     private readonly string _rangeConnectionString;
+    private long _revision;
+
+    /// <summary>Changes whenever events are written, so a reader can tell whether what it read is still current.</summary>
+    public long Revision => Interlocked.Read(ref _revision);
 
     /// <summary>Largest slice of a log read into memory at once by <see cref="ScanAppended"/>.</summary>
     public int ScanChunkBytes { get; init; } = 4 * 1024 * 1024;
@@ -130,6 +134,7 @@ public sealed class TokenStore
             cmd.ExecuteNonQuery();
         }
         tx.Commit();
+        Interlocked.Increment(ref _revision);
     }
 
     /// <param name="sources">Only these sources ("provider:account"); null = all.</param>

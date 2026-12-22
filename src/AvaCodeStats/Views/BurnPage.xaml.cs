@@ -37,8 +37,10 @@ public partial class BurnPage : UserControl, IPage
 
     public string Title => _pace ? "Pace" : "Burn";
 
+    /// <summary>Picks the quota that the next refresh shows.</summary>
     internal void Select(SubscriptionKey key)
     {
+        _scope = QuotaScope(key);
         if (_host.Settings.HideShortWindows
             && _host.Collector.Latest.TryGetValue(key, out var snap)
             && !IsLongWindow(snap))
@@ -46,8 +48,6 @@ public partial class BurnPage : UserControl, IPage
             _host.Settings.HideShortWindows = false;
             _host.SaveSettings();
         }
-        _scope = QuotaScope(key);
-        Refresh();
     }
 
     /// <summary>A weekly or longer quota: the ones Weekly+ keeps.</summary>
@@ -182,7 +182,9 @@ public partial class BurnPage : UserControl, IPage
 
     private void OnRowClick(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: QuotaRow row }) Select(row.Key);
+        if (sender is not FrameworkElement { DataContext: QuotaRow row }) return;
+        Select(row.Key);
+        Refresh();
     }
 
     // ---------- several quotas ----------
@@ -265,14 +267,14 @@ public partial class BurnPage : UserControl, IPage
         var groups = LimitGroup.From(order.Select(i => items[i]), s, false, Array.Empty<string>());
         OvSub.Text = $"{items.Count} quota{(items.Count == 1 ? "" : "s")}" + (single ? $" · {groups[0].Meta}".TrimEnd(' ', '·') : $" · {groups.Count} subscriptions");
 
-        OvGroups.ItemsSource = groups.Select(g =>
+        InPlace.SetItems(OvGroups, groups.Select(g =>
         {
             // Pace: the quota furthest ahead of pace; Burn: the most pressing one.
             var w = _pace ? g.Items.MaxBy(x => Ended(Index(x)) ? double.MinValue : Ahead(Index(x)))! : LimitGroup.Worst(g.Items);
             return new GroupRow(g.Name, $"{g.Items.Count} quota{(g.Items.Count == 1 ? "" : "s")}",
                 _pace ? AheadText(Index(w)) : $"{w.LeftPercent} left",
                 (g.Items.Count > 1 ? $"{w.Title} · " : "") + w.PaceText, g.Dot, w.StatusBrush);
-        }).ToList();
+        }).ToList());
         int Index(LimitItem x) => items.IndexOf(x);
 
         // Chart: each quota's share used over time (a sawtooth across resets). Starts at the first reading when the
@@ -334,16 +336,16 @@ public partial class BurnPage : UserControl, IPage
             var ahead = current[0];
             var behind = current[^1];
             var known = average.Where(a => a is not null).Select(a => a!.Value).ToList();
-            OvKpis.ItemsSource = new[]
+            InPlace.SetItems(OvKpis, new[]
             {
                 new Kpi("Over pace", $"{over}", $"of {items.Count} quotas", over > 0 ? worst.StatusBrush : ThemeService.Brush(p.Good)),
                 new Kpi("Furthest over", AheadText(ahead), Short(items[ahead]), items[ahead].StatusBrush),
                 new Kpi("Furthest under", AheadText(behind), Short(items[behind]), items[behind].StatusBrush),
                 new Kpi("Average now", Fmt.Signed(current.Average(Ahead)), "share used minus time gone", text),
                 new Kpi($"Average, {rangeLabel}", known.Count > 0 ? Fmt.Signed(known.Average()) : "–", "over time, these quotas", text),
-            };
+            });
         }
-        else OvKpis.ItemsSource = new[]
+        else InPlace.SetItems(OvKpis, new[]
         {
             new Kpi("Over pace", $"{over}", $"of {items.Count} quotas", over > 0 ? worst.StatusBrush : ThemeService.Brush(p.Good)),
             new Kpi("Run out before reset", $"{runningOut.Count}",
@@ -352,12 +354,12 @@ public partial class BurnPage : UserControl, IPage
             new Kpi("Lowest left", lowest.LeftPercent, Short(lowest), lowest.StatusBrush),
             new Kpi("Soonest reset", Fmt.Countdown(soonest.Snapshot.PeriodEndUtc - DateTimeOffset.UtcNow), Short(soonest), text),
             new Kpi($"Most burned, {rangeLabel}", $"{burned[most] * 100:0.#}%", Short(items[most]), text),
-        };
+        });
 
         // Every quota, most pressing first.
         LeftHeader.Text = _pace ? "Now" : "Left";
         BurnedHeader.Text = _pace ? $"Average, {rangeLabel}" : $"Burned, {rangeLabel}";
-        OvRows.ItemsSource = order.Select((i, n) =>
+        InPlace.SetItems(OvRows, order.Select((i, n) =>
         {
             var it = items[i];
             return new QuotaRow(n + 1, it.Title, single ? "" : groups.First(g => g.Items.Contains(it)).Name, ThemeService.Brush(color[i]),
@@ -368,7 +370,7 @@ public partial class BurnPage : UserControl, IPage
                 Fmt.Countdown(it.Snapshot.PeriodEndUtc - nowUtc), it.ResetTooltip,
                 _pace ? it.StatusBrush : ThemeService.Brush(color[i], 200),
                 _pace ? Ahead(i) : Math.Clamp(it.Snapshot.UsedFraction, 0, 1), _pace, it.Key);
-        }).ToList();
+        }).ToList());
     }
 
     // ---------- one quota ----------
@@ -407,7 +409,7 @@ public partial class BurnPage : UserControl, IPage
 
         var shortWindow = (snap.PeriodEndUtc - snap.PeriodStartUtc).TotalDays < 1.5;
         Brush? Warn(bool b) => b ? (Brush)FindResource("StatusWarnBrush") : null;
-        Kpis.ItemsSource = new[]
+        InPlace.SetItems(Kpis, new[]
         {
             new Kpi("Used", Amount(snap, snap.Used), IsPercent(snap) ? "of the limit" : $"of {snap.Entitlement:N0}", text),
             new Kpi("Left", Amount(snap, snap.Remaining), $"{1 - snap.UsedFraction:P0} of the quota", text),
@@ -424,7 +426,7 @@ public partial class BurnPage : UserControl, IPage
                 last24 is { } b2 && pace.DailyAllowance > 0 ? $"{b2 / pace.DailyAllowance:P0} of a day's pace" : "collecting history…",
                 Warn(last24 is { } b3 && b3 > pace.DailyBudgetLeft) ?? text),
             new Kpi("Resets in", Fmt.Countdown(snap.PeriodEndUtc - now), $"{end:ddd d MMM HH:mm}", text),
-        };
+        });
 
         Chart.Model = TabDaily.IsChecked == true ? DailyModel(snap, samples, pace)
             : TabHistory.IsChecked == true ? HistoryModel(snap)

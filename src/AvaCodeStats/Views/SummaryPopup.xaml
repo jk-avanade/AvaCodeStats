@@ -37,7 +37,7 @@
 
             <TextBlock x:Name="Empty" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="16,8,16,16" TextWrapping="Wrap" Visibility="Collapsed" />
 
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                 <!-- One card per subscription; one compact row per quota. Shared sizes keep the bars aligned across cards. -->
                 <ItemsControl x:Name="Groups" Margin="8,0,8,4" Focusable="False" Grid.IsSharedSizeScope="True">
                     <ItemsControl.ItemTemplate>
@@ -62,7 +62,7 @@
                                     </Grid>
                                 </Border>
                                 <Border Style="{StaticResource Card}" Padding="3" CornerRadius="6">
-                                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                                    <ItemsControl c:InPlace.Items="{Binding Rows}" Focusable="False">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <StackPanel>

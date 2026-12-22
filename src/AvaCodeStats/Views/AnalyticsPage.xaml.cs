@@ -17,8 +17,13 @@ public partial class AnalyticsPage : UserControl, IPage
     private readonly AppHost _host;
     private readonly string _mode;
     private string _range = "30d";
+    private Request? _request;
     private TokenReport? _report;
-    private int _version;
+    private TimeSpan _bucket;
+    private Palette? _palette;
+
+    /// <summary>What the page last read. The same again would read the same events.</summary>
+    private sealed record Request(DateTimeOffset From, string Sources, List<ModelPrice> Pricing, long Revision);
 
     internal AnalyticsPage(AppHost host, string mode)
     {
@@ -29,6 +34,7 @@ public partial class AnalyticsPage : UserControl, IPage
         Intro.Text = IsCost
             ? "Claude Code, Codex, GitHub Copilot and Antigravity, read from their logs on this PC.\nCost is an API list-price estimate of the same usage."
             : "Claude Code, Codex, GitHub Copilot and Antigravity, read from their logs on this PC.";
+        Sub.Text = "Loading…";
         if (!IsCost)
         {
             SpeedCard.Visibility = Visibility.Collapsed;
@@ -53,21 +59,28 @@ public partial class AnalyticsPage : UserControl, IPage
 
     public async void Refresh()
     {
+        Request? request = null;
         try
         {
-            var version = ++_version;
+            if (_palette != ThemeService.Current) Render(); // a new theme only needs what is already here drawn again
             var settings = _host.Settings;
+            var tokens = _host.Collector.Tokens;
             var sources = settings.ActiveSources();
-            var prices = new PriceTable(settings.Pricing);
             var (from, to, bucket) = Window(_range);
+            request = new Request(from, string.Join(' ', sources.Order()), settings.Pricing, tokens.Revision);
+            if (request == _request) return;
+            _request = request;
+            var prices = new PriceTable(settings.Pricing);
             var report = await Task.Run(() =>
-                TokenReport.Build(_host.Collector.Tokens.GetEvents(from, to, sources), prices, from, to, bucket, TimeZoneInfo.Local));
-            if (version != _version) return;
+                TokenReport.Build(tokens.GetEvents(from, to, sources), prices, from, to, bucket, TimeZoneInfo.Local));
+            if (request != _request) return;
             _report = report;
-            Render(bucket);
+            _bucket = bucket;
+            Render();
         }
         catch (Exception ex)
         {
+            if (request == _request) _request = null; // read again on the next refresh
             CrashLog.Write(ex);
         }
     }
@@ -91,10 +104,10 @@ public partial class AnalyticsPage : UserControl, IPage
         public GridLength RestLength => new(Math.Max(0, 1 - ShareValue), GridUnitType.Star);
     }
 
-    private void Render(TimeSpan bucket)
+    private void Render()
     {
         if (_report is not { } rep) return;
-        var p = ThemeService.Current;
+        var p = _palette = ThemeService.Current;
         var total = Math.Max(1e-9, Value(rep.Totals));
 
         Total.Text = Show(Value(rep.Totals));
@@ -104,19 +117,19 @@ public partial class AnalyticsPage : UserControl, IPage
             : "";
         UnpricedNote.Visibility = Unpriced.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        Providers.ItemsSource = rep.ByProvider.OrderByDescending(g => Value(g.Totals)).Select(g => new ProviderRow(
+        InPlace.SetItems(Providers, rep.ByProvider.OrderByDescending(g => Value(g.Totals)).Select(g => new ProviderRow(
             ProviderFactory.DisplayName(g.Key), $"{g.Sessions} sessions", Show(Value(g.Totals)),
             IsCost ? $"{Value(g.Totals) / total:P1} of cost · {Fmt.Tokens(g.Totals.Total)} tokens"
                    : $"{Value(g.Totals) / total:P1} of tokens · {Fmt.Money(g.Totals.Cost.Total)}",
-            ThemeService.Brush(p.ForProviderChart(g.Key)))).ToList();
+            ThemeService.Brush(p.ForProviderChart(g.Key)))).ToList());
 
         var t = rep.Totals;
-        Totals.ItemsSource = new[]
+        InPlace.SetItems(Totals, new[]
         {
             new Stat("Processed tokens", Fmt.Tokens(t.Total)), new Stat("Cached input", Fmt.Tokens(t.CacheRead)),
             new Stat("Cache writes", Fmt.Tokens(t.CacheWrite)), new Stat("Uncached input", Fmt.Tokens(t.Input)),
             new Stat("Output", Fmt.Tokens(t.Output)), new Stat("Cache savings", Fmt.Money(t.Cost.CacheSavings)),
-        };
+        });
 
         TypeTitle.Text = IsCost ? "Cost by type" : "Tokens by type";
         var shades = p.TypeShades;
@@ -124,24 +137,24 @@ public partial class AnalyticsPage : UserControl, IPage
             ? new[] { ("Input", t.Cost.Input), ("Cache read", t.Cost.CacheRead), ("Cache write", t.Cost.CacheWrite), ("Output", t.Cost.Output) }
             : new[] { ("Input", (double)t.Input), ("Cache read", (double)t.CacheRead), ("Cache write", (double)t.CacheWrite), ("Output", (double)t.Output) };
         TypeBar.SetParts(types.Select((x, i) => (x.Item2, shades[i])).ToList());
-        TypeLegend.ItemsSource = types.Select((x, i) => new LegendEntry(x.Item1, Show(x.Item2), ThemeService.Brush(shades[i]))).ToList();
+        InPlace.SetItems(TypeLegend, types.Select((x, i) => new LegendEntry(x.Item1, Show(x.Item2), ThemeService.Brush(shades[i]))).ToList());
 
         if (IsCost)
         {
             var speed = new[] { ("Standard", rep.StandardSpeed.Total, shades[1]), ("Fast", rep.FastSpeed.Total, shades[3]) };
             SpeedBar.SetParts(speed.Select(x => (x.Item2, x.Item3)).ToList());
-            SpeedLegend.ItemsSource = speed.Select(x => new LegendEntry(x.Item1, Fmt.Money(x.Item2), ThemeService.Brush(x.Item3))).ToList();
+            InPlace.SetItems(SpeedLegend, speed.Select(x => new LegendEntry(x.Item1, Fmt.Money(x.Item2), ThemeService.Brush(x.Item3))).ToList());
             FastPremium.Text = $"Fast premium {Fmt.Money(rep.FastSpeed.FastPremium)}";
         }
 
-        DrawChart(rep, bucket);
+        DrawChart(rep);
         FillRows();
     }
 
-    private void DrawChart(TokenReport rep, TimeSpan bucket)
+    private void DrawChart(TokenReport rep)
     {
         var p = ThemeService.Current;
-        var hourly = bucket < TimeSpan.FromDays(1);
+        var hourly = _bucket < TimeSpan.FromDays(1);
         ChartTitle.Text = (hourly ? "Hourly " : "Daily ") + (IsCost ? "cost" : "processed tokens");
         var xs = rep.Buckets.Select(b => b.StartUtc.LocalDateTime.ToOADate()).ToArray();
         var m = new ChartModel
@@ -190,7 +203,7 @@ public partial class AnalyticsPage : UserControl, IPage
                 .Where(x => x.Item4.Total > 0)
                 .Reverse();
 
-        Rows.ItemsSource = source.Select((x, i) =>
+        InPlace.SetItems(Rows, source.Select((x, i) =>
         {
             var color = x.provider.Length > 0 ? p.ForProviderChart(x.provider) : p.Series[0];
             var share = Value(x.t) / total;
@@ -198,6 +211,6 @@ public partial class AnalyticsPage : UserControl, IPage
             return new Row(i + 1, x.name, x.tool, priced ? Fmt.Money(x.t.Cost.Total) : "–", $"{share:P1}", Fmt.Tokens(x.t.Total),
                 ThemeService.Brush(color), x.provider.Length > 0 ? Visibility.Visible : Visibility.Collapsed,
                 ThemeService.Brush(color, 200), share);
-        }).ToList();
+        }).ToList());
     }
 }

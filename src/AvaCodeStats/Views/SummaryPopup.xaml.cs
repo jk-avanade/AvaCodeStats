@@ -1,46 +1,87 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using AvaCodeStats.Controls;
 using AvaCodeStats.Core;
 using AvaCodeStats.Theming;
 
 namespace AvaCodeStats.Views;
 
-/// <summary>Popup above the tray: the tray profile's quotas at a glance. Closes when it loses focus.</summary>
+/// <summary>
+/// Popup above the tray: the tray profile's quotas at a glance. Hides when it loses focus, and is kept for the next
+/// time: showing it again is several times faster than building it.
+/// </summary>
 public partial class SummaryPopup : Window
 {
     private readonly AppHost _host;
     private bool _syncing;
-    private bool _closing;
+    /// <summary>Something changed while the popup was hidden.</summary>
+    private bool _stale;
 
     internal SummaryPopup(AppHost host)
     {
         _host = host;
         InitializeComponent();
         SourceInitialized += (_, _) => { ThemeService.ApplyTitleBar(this); ThemeService.RoundCorners(this); };
-        Deactivated += (_, _) => SafeClose();
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) SafeClose(); };
-        _host.Changed += Refresh;
-        ThemeService.Changed += Refresh;
-        Closed += (_, _) => { _host.Changed -= Refresh; ThemeService.Changed -= Refresh; };
+        Deactivated += (_, _) => Dismiss();
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Dismiss(); };
+        SizeChanged += (_, _) => PlaceAboveTaskbar();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) StartOver(); };
+        _host.Changed += OnChanged;
+        ThemeService.Changed += OnChanged;
+        Closed += (_, _) => { _host.Changed -= OnChanged; ThemeService.Changed -= OnChanged; };
         Refresh();
     }
 
+    /// <summary>Builds and lays out the popup without showing it, once.</summary>
+    internal void Prepare()
+    {
+        if (ActualHeight > 0) return;
+        new WindowInteropHelper(this).EnsureHandle();
+        Visibility = Visibility.Hidden; // the initial Collapsed takes no part in layout
+        // UpdateLayout does nothing for a window that was never shown: nothing has asked for its layout yet.
+        LimitHeight();
+        Measure(new Size(Width, MaxHeight));
+        Arrange(new Rect(DesiredSize));
+    }
+
+    /// <summary>A flyout, not a window: at most three quarters of the screen; the list scrolls beyond that.</summary>
+    private void LimitHeight() => MaxHeight = Math.Max(320, SystemParameters.WorkArea.Height * 0.75);
+
     internal void ShowNearTray()
     {
-        // A flyout, not a window: at most three quarters of the screen; the list scrolls beyond that.
-        MaxHeight = Math.Max(320, SystemParameters.WorkArea.Height * 0.75);
-        Show();
+        if (_stale) Refresh();
+        Prepare();
+        LimitHeight();
+        // At its final size and in the corner before it shows, like the Windows flyouts.
+        Left = SystemParameters.WorkArea.Right - Width - 12;
         UpdateLayout();
-        // Bottom-right of the work area (above the taskbar), like the Windows flyouts.
-        var area = SystemParameters.WorkArea;
-        Left = area.Right - ActualWidth - 12;
-        Top = area.Bottom - ActualHeight - 12;
+        PlaceAboveTaskbar();
+        Show();
         Activate();
+    }
+
+    /// <summary>The next time opens like the first: at the top of the list, nothing focused.</summary>
+    private void StartOver()
+    {
+        Scroller.ScrollToTop();
+        FocusManager.SetFocusedElement(this, null);
+        if (IsKeyboardFocusWithin) Keyboard.ClearFocus(); // the dashboard may have the keyboard by now
+    }
+
+    /// <summary>Keeps the bottom edge in place when the height changes.</summary>
+    private void PlaceAboveTaskbar() => Top = SystemParameters.WorkArea.Bottom - ActualHeight - 12;
+
+    private void OnChanged()
+    {
+        if (IsVisible) Refresh();
+        else _stale = true;
     }
 
     private void Refresh()
     {
+        _stale = false;
         var s = _host.Settings;
         _syncing = true;
         (s.TrayProfile switch { Profiles.Personal => Personal, Profiles.Unified => All, _ => Work }).IsChecked = true;
@@ -55,19 +96,12 @@ public partial class SummaryPopup : Window
             .OrderByDescending(i => AlertRules.Severity(i.Status))
             .ThenByDescending(i => i.Snapshot.UsedFraction)
             .ToList();
-        Groups.ItemsSource = LimitGroup.From(items, s, s.TrayProfile == Profiles.Unified, s.CollapsedTrayGroups);
+        InPlace.SetItems(Groups, LimitGroup.From(items, s, s.TrayProfile == Profiles.Unified, s.CollapsedTrayGroups));
         Empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Updated.ToolTip = hidden > 0 ? "5-hour windows at 0% are hidden here; the Limits page shows everything." : null;
         Empty.Text = $"No limits in the {Profiles.Label(s.TrayProfile)} profile yet.";
         Updated.Text = (_host.Collector.LastCollectedUtc is { } t ? $"Updated {t.ToLocalTime():HH:mm}" : "Refreshing…")
                        + (hidden > 0 ? $"  ·  {hidden} idle hidden" : "");
-
-        // Keep the bottom edge anchored when the height changes.
-        if (IsVisible)
-        {
-            UpdateLayout();
-            Top = SystemParameters.WorkArea.Bottom - ActualHeight - 12;
-        }
     }
 
     private void OnProfile(object sender, RoutedEventArgs e)
@@ -93,23 +127,10 @@ public partial class SummaryPopup : Window
 
     private void OnItem(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: LimitItem item })
-        {
-            SafeClose();
-            _host.ShowDashboard(item.Key);
-        }
+        if (sender is FrameworkElement { DataContext: LimitItem item }) _host.ShowDashboard(quota: item.Key);
     }
 
-    private void OnOpen(object sender, RoutedEventArgs e)
-    {
-        SafeClose();
-        _host.ShowDashboard();
-    }
+    private void OnOpen(object sender, RoutedEventArgs e) => _host.ShowDashboard();
 
-    private void SafeClose()
-    {
-        if (_closing) return;
-        _closing = true;
-        Dispatcher.BeginInvoke(Close);
-    }
+    private void Dismiss() => Dispatcher.BeginInvoke(Hide);
 }

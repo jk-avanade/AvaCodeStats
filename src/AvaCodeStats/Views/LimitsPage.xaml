@@ -40,7 +40,7 @@
                                 </Grid>
                             </Border>
                             <Border Style="{StaticResource Card}" Padding="4">
-                                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                                <ItemsControl c:InPlace.Items="{Binding Rows}" Focusable="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel>

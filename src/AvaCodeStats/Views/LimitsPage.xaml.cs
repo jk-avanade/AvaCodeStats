@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using AvaCodeStats.Controls;
 using AvaCodeStats.Core;
 
 namespace AvaCodeStats.Views;
@@ -23,7 +24,7 @@ public partial class LimitsPage : UserControl, IPage
     {
         var s = _host.Settings;
         var items = LimitItem.For(_host, s.ActiveProfile);
-        Groups.ItemsSource = LimitGroup.From(items, s, s.ActiveProfile == Profiles.Unified, s.CollapsedGroups);
+        InPlace.SetItems(Groups, LimitGroup.From(items, s, s.ActiveProfile == Profiles.Unified, s.CollapsedGroups));
 
         Empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = _host.Collector.Errors.Count > 0

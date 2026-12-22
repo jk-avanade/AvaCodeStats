@@ -21,7 +21,7 @@ internal sealed class AppHost : IDisposable
     private TrayIcon? _tray;
     private MainWindow? _main;
     private SummaryPopup? _summary;
-    private DateTime _summaryClosedAt;
+    private DateTime _summaryHiddenAt;
 
     public AppSettings Settings { get; private set; } = AppSettings.Load();
     public UsageCollector Collector { get; }
@@ -45,6 +45,8 @@ internal sealed class AppHost : IDisposable
         _tick.Start();
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         _ = ApplySettingsAsync();
+        // Built while nothing else is going on, so that the first click on the tray icon doesn't wait for it.
+        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => (_summary ??= NewSummary()).Prepare());
     }
 
     /// <summary>Screenshot mode: theme only. No tray, no polling, and settings are never written.</summary>
@@ -68,9 +70,9 @@ internal sealed class AppHost : IDisposable
     public void SaveSettings(bool providersChanged = false, bool themeChanged = false)
     {
         Settings.Save();
-        if (themeChanged) ThemeService.Apply(Settings);
+        if (themeChanged) ThemeService.Apply(Settings); // everything that listens to Changed listens to the theme's too
         if (providersChanged) _ = ApplySettingsAsync();
-        else RaiseChanged();
+        else if (!themeChanged) RaiseChanged();
     }
 
     public void ReloadSettings()
@@ -127,41 +129,45 @@ internal sealed class AppHost : IDisposable
 
     // ---------- windows ----------
 
-    public void ShowDashboard(string? page = null)
+    /// <summary>Opens the dashboard on a page or on one quota's burn; without either, where it was (Limits at first).</summary>
+    public void ShowDashboard(string? page = null, SubscriptionKey? quota = null)
     {
-        _summary?.Close();
+        var opening = _main is null;
         if (_main is null)
         {
             _main = new MainWindow(this);
             _main.Closed += (_, _) => _main = null;
         }
-        if (page is not null) _main.Navigate(page);
+        // Picked before the window shows, so no other page is built on the way.
+        if (quota is { } key) _main.ShowBurn(key);
+        else if (opening || page is not null) _main.Navigate(page ?? "limits");
         _main.Show();
         if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
         _main.Activate();
-    }
-
-    public void ShowDashboard(SubscriptionKey burnKey)
-    {
-        ShowDashboard("burn");
-        _main?.ShowBurn(burnKey);
+        _summary?.Hide(); // after the dashboard is up, so there is no gap with neither on screen
     }
 
     public void ToggleSummary()
     {
-        if (_summary is not null) { _summary.Close(); return; }
+        if (_summary is { IsVisible: true }) { _summary.Hide(); return; }
         // A tray click that dismissed the popup (by deactivating it) should not reopen it.
         // (The tray waits out the double-click time before a single click lands here.)
-        if ((DateTime.UtcNow - _summaryClosedAt).TotalMilliseconds < System.Windows.Forms.SystemInformation.DoubleClickTime + 400) return;
+        if ((DateTime.UtcNow - _summaryHiddenAt).TotalMilliseconds < System.Windows.Forms.SystemInformation.DoubleClickTime + 400) return;
         ShowSummary();
     }
 
     public void ShowSummary()
     {
-        if (_summary is not null) { _summary.Activate(); return; }
-        _summary = new SummaryPopup(this);
-        _summary.Closed += (_, _) => { _summary = null; _summaryClosedAt = DateTime.UtcNow; };
-        _summary.ShowNearTray();
+        if (_summary is { IsVisible: true }) _summary.Activate();
+        else (_summary ??= NewSummary()).ShowNearTray();
+    }
+
+    private SummaryPopup NewSummary()
+    {
+        var popup = new SummaryPopup(this);
+        popup.IsVisibleChanged += (_, e) => { if (e.NewValue is false) _summaryHiddenAt = DateTime.UtcNow; };
+        popup.Closed += (_, _) => _summary = null;
+        return popup;
     }
 
     public static void OpenSettingsFile()
