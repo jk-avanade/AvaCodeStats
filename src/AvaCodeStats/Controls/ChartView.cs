@@ -68,7 +68,10 @@ internal sealed class ChartModel
 /// </summary>
 internal sealed class ChartView : FrameworkElement
 {
+    /// <summary>The hover guide and tooltip, on top of the chart: a mouse move redraws only this.</summary>
+    private readonly DrawingVisual _hover = new();
     private ChartModel? _model;
+    private double[]? _hoverXs;
     private Point? _mouse;
     private Rect _plot;
     private ChartAxis _axis;
@@ -79,6 +82,7 @@ internal sealed class ChartView : FrameworkElement
     public ChartView()
     {
         ClipToBounds = true;
+        AddVisualChild(_hover);
         Loaded += (_, _) => ThemeService.Changed += InvalidateVisual;
         Unloaded += (_, _) => ThemeService.Changed -= InvalidateVisual;
     }
@@ -86,11 +90,26 @@ internal sealed class ChartView : FrameworkElement
     public ChartModel? Model
     {
         get => _model;
-        set { _model = value; InvalidateVisual(); }
+        set { _model = value; _hoverXs = null; InvalidateVisual(); }
     }
 
-    protected override void OnMouseMove(MouseEventArgs e) { _mouse = e.GetPosition(this); InvalidateVisual(); }
-    protected override void OnMouseLeave(MouseEventArgs e) { _mouse = null; InvalidateVisual(); }
+    protected override int VisualChildrenCount => 1;
+    protected override Visual GetVisualChild(int index) => index == 0 ? _hover : throw new ArgumentOutOfRangeException(nameof(index));
+
+    protected override void OnMouseMove(MouseEventArgs e) => Hover(e.GetPosition(this));
+    protected override void OnMouseLeave(MouseEventArgs e) => Hover(null);
+
+    private void Hover(Point? at)
+    {
+        _mouse = at;
+        // Snapped to pixels like the chart itself, so the markers sit exactly on their lines.
+        _hover.XSnappingGuidelines = VisualXSnappingGuidelines;
+        _hover.YSnappingGuidelines = VisualYSnappingGuidelines;
+        using var dc = _hover.RenderOpen();
+        if (_model is { } m && CanDraw) DrawHover(dc, m, ThemeService.Current);
+    }
+
+    private bool CanDraw => ActualWidth >= 80 && ActualHeight >= 80;
 
     // ---------- text ----------
 
@@ -109,11 +128,13 @@ internal sealed class ChartView : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        var m = _model;
-        var p = ThemeService.Current;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, ActualWidth, ActualHeight)); // hit-testable for hover
-        if (m is null || ActualWidth < 80 || ActualHeight < 80) return;
+        if (_model is { } m && CanDraw) Draw(dc, m, ThemeService.Current);
+        Hover(_mouse);
+    }
 
+    private void Draw(DrawingContext dc, ChartModel m, Palette p)
+    {
         // Y scale
         var dataMax = m.Series.SelectMany(s => s.Y).DefaultIfEmpty(0).Max();
         var lineMax = m.Lines.Select(l => l.Y).DefaultIfEmpty(0).Max();
@@ -164,8 +185,6 @@ internal sealed class ChartView : FrameworkElement
             var t = Text(empty, 13, p.TextSecondary);
             dc.DrawText(t, new Point(_plot.Left + (_plot.Width - t.Width) / 2, _plot.Top + (_plot.Height - t.Height) / 2));
         }
-
-        DrawHover(dc, m, p);
     }
 
     private const double LegendRow = 22;
@@ -375,8 +394,8 @@ internal sealed class ChartView : FrameworkElement
         if (hoverSeries.Count == 0) return;
 
         // Nearest X among all tooltip series.
-        var allX = hoverSeries.SelectMany(s => s.X).Distinct().ToList();
-        var x = allX.OrderBy(v => Math.Abs(Px(v, m) - mouse.X)).First();
+        _hoverXs ??= hoverSeries.SelectMany(s => s.X).Distinct().ToArray();
+        var x = _hoverXs.MinBy(v => Math.Abs(Px(v, m) - mouse.X));
         var px = Px(x, m);
 
         var rows = new List<(string name, string value, Color color)>();
