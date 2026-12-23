@@ -119,18 +119,21 @@ public class CopilotQuotaParserTests
         {
             var handler = new SyntheticCopilot { Json = Json };
             using var http = new HttpClient(handler);
-            var provider = new GitHubCopilotProvider("octocat", _ => Task.FromResult("unused-fixture"), http);
+            var provider = new GitHubCopilotProvider("work-alias", _ => Task.FromResult("unused-fixture"), http);
             var store = new UsageStore(path);
+            var history = Assert.Single(CopilotQuotaParser.Parse(Json, "work-alias", DateTimeOffset.UtcNow.AddMinutes(-1)));
+            Assert.Equal("octocat", history.AccountId);
+            store.Add(history); // prior build stored the GitHub login rather than the alias
             var collector = new UsageCollector(store, new TokenStore(path)) { Providers = [provider] };
-            await collector.CollectAsync();
+            collector.LoadFromHistory();
 
             var cap = Assert.Single(collector.Latest.Values);
             Assert.NotNull(collector.PickTray(cap.Key.ToString()));
 
-            handler.Json = Pooled;
+            handler.Json = Pooled.Replace("\"copilot_plan\"", "\"login\": \"octocat\", \"copilot_plan\"");
             await collector.CollectAsync();
 
-            Assert.Equal("octocat", Assert.Single(collector.CopilotOrgPools).AccountId);
+            Assert.Equal("work-alias", Assert.Single(collector.CopilotOrgPools).AccountId);
             Assert.Empty(collector.Latest);
             Assert.Null(collector.PickTray(cap.Key.ToString()));
             Assert.Equal(cap.Key, Assert.Single(store.GetLatestPerKey()).Key);
@@ -142,7 +145,32 @@ public class CopilotQuotaParserTests
             handler.Json = Json;
             await collector.CollectAsync();
             Assert.Empty(collector.CopilotOrgPools);
-            Assert.NotNull(collector.PickTray(null));
+            Assert.Equal("work-alias", collector.PickTray(null)?.AccountId);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            foreach (var suffix in new[] { "", "-wal", "-shm" }) File.Delete(path + suffix);
+        }
+    }
+
+    [Fact]
+    public async Task Pool_alias_does_not_remove_a_separately_configured_canonical_seat()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"copilot-pool-overlap-{Guid.NewGuid():N}.db");
+        try
+        {
+            var poolJson = Pooled.Replace("\"copilot_plan\"", "\"login\": \"octocat\", \"copilot_plan\"");
+            using var pooledHttp = new HttpClient(new SyntheticCopilot { Json = poolJson });
+            using var cappedHttp = new HttpClient(new SyntheticCopilot { Json = Json });
+            var cap = new GitHubCopilotProvider("octocat", _ => Task.FromResult("unused-fixture"), cappedHttp);
+            var pool = new GitHubCopilotProvider("work-alias", _ => Task.FromResult("unused-fixture"), pooledHttp);
+            var collector = new UsageCollector(new UsageStore(path), new TokenStore(path)) { Providers = [cap, pool] };
+            await collector.CollectAsync(); // the alias is processed after the canonical account
+
+            Assert.Equal("work-alias", Assert.Single(collector.CopilotOrgPools).AccountId);
+            Assert.Equal("octocat", Assert.Single(collector.Latest.Values).AccountId);
+            Assert.Equal("octocat", collector.PickTray(null)?.AccountId);
         }
         finally
         {
