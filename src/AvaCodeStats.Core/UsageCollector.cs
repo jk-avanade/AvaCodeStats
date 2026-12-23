@@ -94,14 +94,16 @@ public sealed class UsageCollector(UsageStore store, TokenStore tokens)
             var id = $"{p.ProviderId}:{p.AccountId}";
             if (error is not null) { _errors[id] = error; continue; }
             _errors.TryRemove(id, out _);
-            if (p is GitHubCopilotProvider)
+            if (p is GitHubCopilotProvider copilot)
             {
-                // A successful response determines which limits still exist. Keep historical
-                // samples, but do not rank or alert on a cap that the account no longer has.
+                // Older builds stored the API login rather than a configured alias.
+                // Do not take over that historical key if it is also separately configured.
+                var legacy = copilot.ReportedLogin is { } login && !providers.Any(other =>
+                    !ReferenceEquals(other, p) && other.ProviderId == p.ProviderId
+                    && SameLogin(other.AccountId, login)) ? login : null;
                 var live = snapshots.Select(s => s.Key).ToHashSet();
                 foreach (var key in _latest.Keys.Where(k => k.ProviderId == p.ProviderId
-                    && (string.Equals(k.AccountId, p.AccountId, StringComparison.OrdinalIgnoreCase)
-                        || snapshots.Any(s => s.AccountId == k.AccountId))
+                    && (SameLogin(k.AccountId, p.AccountId) || SameLogin(k.AccountId, legacy))
                     && !live.Contains(k)))
                     _latest.TryRemove(key, out _);
             }
@@ -114,6 +116,9 @@ public sealed class UsageCollector(UsageStore store, TokenStore tokens)
         LastCollectedUtc = DateTimeOffset.UtcNow;
         Updated?.Invoke(this, EventArgs.Empty);
     }
+
+    private static bool SameLogin(string left, string? right) =>
+        string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The quota for the tray: the configured one, else the one in the most trouble

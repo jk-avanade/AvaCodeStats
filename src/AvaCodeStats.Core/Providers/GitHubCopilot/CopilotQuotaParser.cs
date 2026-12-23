@@ -6,7 +6,7 @@ namespace AvaCodeStats.Core.Providers.GitHubCopilot;
 /// <summary>An observed pooled Business or Enterprise seat, not a personal quota.</summary>
 public sealed record CopilotOrgPool(string AccountId);
 
-public sealed record CopilotQuotaRead(IReadOnlyList<UsageSnapshot> Quotas, CopilotOrgPool? OrgPool);
+public sealed record CopilotQuotaRead(IReadOnlyList<UsageSnapshot> Quotas, CopilotOrgPool? OrgPool, string? ReportedLogin);
 
 /// <summary>Parses the response of <c>GET https://api.github.com/copilot_internal/user</c>.</summary>
 public static class CopilotQuotaParser
@@ -29,7 +29,8 @@ public static class CopilotQuotaParser
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
 
-        var login = Str(root, "login") ?? account;
+        var reportedLogin = Str(root, "login");
+        var login = reportedLogin ?? account;
         var plan = string.Join(" / ", new[] { Str(root, "copilot_plan"), Str(root, "access_type_sku") }
             .Where(s => !string.IsNullOrEmpty(s)));
 
@@ -37,7 +38,7 @@ public static class CopilotQuotaParser
         var periodStart = periodEnd.AddMonths(-1);
 
         if (!root.TryGetProperty("quota_snapshots", out var quotas) || quotas.ValueKind != JsonValueKind.Object)
-            return new([], null);
+            return new([], null, reportedLogin);
 
         var copilotPlan = Str(root, "copilot_plan")?.ToLowerInvariant();
         var isOrgPlan = copilotPlan is "business" or "enterprise" or "copilot_business" or "copilot_enterprise";
@@ -77,7 +78,7 @@ public static class CopilotQuotaParser
                 Math.Round(used, 2), entitlement, unlimited,
                 periodStart, periodEnd, ts, plan.Length > 0 ? plan : null));
         }
-        return new(result, isPooled ? new CopilotOrgPool(account) : null);
+        return new(result, isPooled ? new CopilotOrgPool(account) : null, reportedLogin);
     }
 
     private static bool IsTrue(JsonElement e, string name) =>
