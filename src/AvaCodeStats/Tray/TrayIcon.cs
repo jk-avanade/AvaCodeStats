@@ -65,6 +65,9 @@ internal sealed class TrayIcon : IDisposable
                   new LimitItem(snap, pace, now).ResetText;
         }
 
+        if (snap is null && CopilotPoolItem.For(_host, _host.Settings.TrayProfile).Count > 0)
+            tip = $"AvaCodeStats - {profile}\nCopilot: {CopilotPoolItem.Status}";
+
         _icon.Icon = next;
         _current?.Dispose();
         _current = next;

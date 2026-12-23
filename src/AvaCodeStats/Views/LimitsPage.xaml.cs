@@ -32,7 +32,9 @@ public partial class LimitsPage : UserControl, IPage
         InPlace.SetItems(Groups, LimitGroup.From(items, s, Profiles.IsMixed(s.ActiveProfile), s.ActiveProfile == Profiles.Starred ? null : s.CollapsedGroups));
 
         Legend.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var pools = CopilotPoolItem.For(_host, s.ActiveProfile);
+        InPlace.SetItems(OrgPools, pools);
+        Empty.Visibility = items.Count == 0 && pools.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = _host.NothingStarred(s.ActiveProfile, "Choose All") ?? _host.NothingYet("limits", s.ActiveProfile);
     }
 

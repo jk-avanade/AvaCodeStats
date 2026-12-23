@@ -100,7 +100,9 @@ public partial class SummaryPopup : Window
             .ThenByDescending(i => i.Snapshot.UsedFraction)
             .ToList();
         InPlace.SetItems(Groups, LimitGroup.From(items, s, Profiles.IsMixed(s.TrayProfile), s.TrayProfile == Profiles.Starred ? null : s.CollapsedTrayGroups));
-        Empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var pools = CopilotPoolItem.For(_host, s.TrayProfile);
+        InPlace.SetItems(OrgPools, pools);
+        Empty.Visibility = items.Count == 0 && pools.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = _idle > 0 ? $"Nothing used yet{Profiles.In(s.TrayProfile)}."
             : _host.NothingStarred(s.TrayProfile, "Open the dashboard, choose All on the Limits page") ?? _host.NothingYet("limits", s.TrayProfile);
         UpdateStatus();

@@ -3,6 +3,11 @@ using System.Text.Json;
 
 namespace AvaCodeStats.Core.Providers.GitHubCopilot;
 
+/// <summary>An observed pooled Business or Enterprise seat, not a personal quota.</summary>
+public sealed record CopilotOrgPool(string AccountId);
+
+public sealed record CopilotQuotaRead(IReadOnlyList<UsageSnapshot> Quotas, CopilotOrgPool? OrgPool);
+
 /// <summary>Parses the response of <c>GET https://api.github.com/copilot_internal/user</c>.</summary>
 public static class CopilotQuotaParser
 {
@@ -16,7 +21,10 @@ public static class CopilotQuotaParser
     };
 
     /// <param name="includeUnlimited">Also return quotas that are unlimited or have no entitlement.</param>
-    public static IReadOnlyList<UsageSnapshot> Parse(string json, string account, DateTimeOffset now, bool includeUnlimited = false)
+    public static IReadOnlyList<UsageSnapshot> Parse(string json, string account, DateTimeOffset now, bool includeUnlimited = false) =>
+        Read(json, account, now, includeUnlimited).Quotas;
+
+    public static CopilotQuotaRead Read(string json, string account, DateTimeOffset now, bool includeUnlimited = false)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -29,7 +37,22 @@ public static class CopilotQuotaParser
         var periodStart = periodEnd.AddMonths(-1);
 
         if (!root.TryGetProperty("quota_snapshots", out var quotas) || quotas.ValueKind != JsonValueKind.Object)
-            return [];
+            return new([], null);
+
+        var copilotPlan = Str(root, "copilot_plan")?.ToLowerInvariant();
+        var isOrgPlan = copilotPlan is "business" or "enterprise" or "copilot_business" or "copilot_enterprise";
+        // GitHub pools metered Business/Enterprise credits unless a user budget is assigned.
+        // Only the observed metered premium quota shape qualifies: an explicit zero entitlement,
+        // has_quota and unlimited. A missing snapshot or unlimited chat is not evidence.
+        var isPooled = isOrgPlan
+            && quotas.TryGetProperty("premium_interactions", out var premium)
+            && premium.ValueKind == JsonValueKind.Object
+            && (IsTrue(root, "token_based_billing") || IsTrue(premium, "token_based_billing"))
+            && IsTrue(premium, "has_quota") && IsTrue(premium, "unlimited")
+            && premium.TryGetProperty("entitlement", out var cap) && cap.ValueKind == JsonValueKind.Number
+            && cap.TryGetDouble(out var value) && value == 0
+            && !quotas.EnumerateObject().Any(q => q.Value.ValueKind == JsonValueKind.Object
+                && !IsTrue(q.Value, "unlimited") && Num(q.Value, "entitlement") > 0);
 
         var result = new List<UsageSnapshot>();
         foreach (var q in quotas.EnumerateObject())
@@ -37,7 +60,8 @@ public static class CopilotQuotaParser
             var v = q.Value;
             if (v.ValueKind != JsonValueKind.Object) continue;
 
-            var unlimited = v.TryGetProperty("unlimited", out var u) && u.ValueKind == JsonValueKind.True;
+            if (isPooled && q.Name == "premium_interactions") continue; // no synthetic quota, even in unlimited diagnostics
+            var unlimited = IsTrue(v, "unlimited");
             var entitlement = Num(v, "entitlement");
             if (!includeUnlimited && (unlimited || entitlement <= 0)) continue;
 
@@ -53,8 +77,11 @@ public static class CopilotQuotaParser
                 Math.Round(used, 2), entitlement, unlimited,
                 periodStart, periodEnd, ts, plan.Length > 0 ? plan : null));
         }
-        return result;
+        return new(result, isPooled ? new CopilotOrgPool(account) : null);
     }
+
+    private static bool IsTrue(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
     private static DateTimeOffset ResetDate(JsonElement root, DateTimeOffset now)
     {
