@@ -2,7 +2,7 @@
 
 A Windows tray app that tracks AI coding subscriptions, shows whether you are burning them faster than an even pace, and keeps a history of usage, tokens and cost.
 
-<a href="https://github.com/user-attachments/assets/dfb476fc-02a5-49bb-9b48-9fe1f58508c7"><img src="docs/tour.gif" alt="Showcase: the tray ring, the popup, starred quotas, Burn, one quota in detail, Pace for Work / Personal / All, and the four looks" width="760"></a>
+<img src="docs/tour.gif" alt="Showcase: the tray ring, the popup, starred quotas, Burn, one quota in detail, Pace for Work / Personal / All, and the four looks" width="760">
 
 *That is a short cut. The whole showcase (90 seconds, full HD, no sound) also has alerts, Limits, Cost, Tokens, the keyboard and Settings. The usage in it is made up.*
 
@@ -114,7 +114,7 @@ dotnet run --project src/AvaCodeStats -- --screenshots artifacts/shots   # pictu
 
 The pictures and the video above don't use your data: `showcase.ps1` makes up two months of usage (`demo-data.py`), takes the pictures and films the app on it (`--tour`, which refuses anything else), and cuts the film (`make-video.py`, whose scenes read like a script).
 
-GitHub plays a video in a README only if it was uploaded as an attachment, so the player above shows a smaller copy of `docs/tour.mp4`. After a remake, make a copy under 10 MB, upload it with `gh pr edit <number> --attach showcase.mp4`, and put the new address in both places at the top of this file.
+GitHub plays a video in a README only if it was uploaded as an attachment, so the player above shows a smaller copy of `docs/tour.mp4`. After a remake, make a copy under 10 MB, upload it with `gh pr edit <number> --attach showcase.mp4`, and put the new address at the top of this file.
 
 Then use **Start with Windows** in the tray menu.
 
