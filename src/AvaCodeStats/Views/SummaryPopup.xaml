@@ -46,6 +46,7 @@
             <TextBlock x:Name="Empty" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="16,8,16,16" TextWrapping="Wrap" Visibility="Collapsed" />
 
             <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <StackPanel>
                 <!-- One card per subscription; one compact row per quota. Shared sizes keep the bars aligned across cards. -->
                 <ItemsControl x:Name="Groups" Margin="8,0,8,4" Focusable="False" Grid.IsSharedSizeScope="True">
                     <ItemsControl.ItemTemplate>
@@ -116,6 +117,19 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <ItemsControl x:Name="OrgPools" Margin="8,0,8,4" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource Card}" Margin="0,4,0,4" Padding="10,7">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource BodyStrong}" FontSize="13" />
+                                    <TextBlock Text="{Binding StatusText}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                </StackPanel>
             </ScrollViewer>
         </DockPanel>
     </Border>

@@ -19,6 +19,8 @@ public sealed class GitHubCopilotProvider(string account, Func<CancellationToken
 
     public bool IncludeUnlimited { get; init; }
 
+    public CopilotOrgPool? OrgPool { get; private set; }
+
     /// <summary>Reads the Copilot logs on this PC into the token store; set on the subscription they count under.</summary>
     public Action? ScanLogs { get; init; }
 
@@ -28,7 +30,9 @@ public sealed class GitHubCopilotProvider(string account, Func<CancellationToken
         var json = await GetAsync(await TokenAsync(false, ct), ct)
                    ?? await GetAsync(await TokenAsync(true, ct), ct) // token may have rotated
                    ?? throw new InvalidOperationException($"GitHub rejected the token for {account}.");
-        return CopilotQuotaParser.Parse(json, account, DateTimeOffset.UtcNow, IncludeUnlimited);
+        var result = CopilotQuotaParser.Read(json, account, DateTimeOffset.UtcNow, IncludeUnlimited);
+        OrgPool = result.OrgPool;
+        return result.Quotas;
     }
 
     private async Task<string?> GetAsync(string token, CancellationToken ct)

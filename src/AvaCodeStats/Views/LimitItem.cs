@@ -137,3 +137,19 @@ internal sealed class LimitGroup : IKeyedRow
         if (!collapsed.Remove(Key)) collapsed.Add(Key);
     }
 }
+
+/// <summary>A pool is an account status, not a limit to star, graph or rank.</summary>
+internal sealed record CopilotPoolItem(string Account, string Title) : IKeyedRow
+{
+    public const string Status = "Org pool - no personal cap shown";
+    public object RowKey => Account;
+    public string StatusText => Status;
+
+    public static IReadOnlyList<CopilotPoolItem> For(AppHost host, string profile) =>
+        profile == Profiles.Starred ? [] : host.Collector.CopilotOrgPools
+            .Where(pool => host.Settings.InProfile(profile, CopilotQuotaParser.ProviderId, pool.AccountId))
+            .OrderBy(pool => pool.AccountId, StringComparer.OrdinalIgnoreCase)
+            .Select(pool => new CopilotPoolItem(pool.AccountId,
+                "GitHub Copilot" + Privacy.Suffix(host.Settings, CopilotQuotaParser.ProviderId, pool.AccountId)))
+            .ToList();
+}

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using AvaCodeStats.Core.Providers;
 using AvaCodeStats.Core.Storage;
+using AvaCodeStats.Core.Providers.GitHubCopilot;
 using AvaCodeStats.Core.Tokens;
 
 namespace AvaCodeStats.Core;
@@ -24,6 +25,12 @@ public sealed class UsageCollector(UsageStore store, TokenStore tokens)
 
     /// <summary>Last error per provider account ("github-copilot:login"), cleared on success.</summary>
     public IReadOnlyDictionary<string, string> Errors => _errors;
+
+    /// <summary>Fresh successful pool readings for configured Copilot accounts, separate from ranked limits.</summary>
+    public IEnumerable<CopilotOrgPool> CopilotOrgPools => Providers.OfType<GitHubCopilotProvider>()
+        .Where(p => !_errors.ContainsKey($"{p.ProviderId}:{p.AccountId}"))
+        .Select(p => p.OrgPool)
+        .OfType<CopilotOrgPool>();
 
     public DateTimeOffset? LastCollectedUtc { get; private set; }
 
@@ -87,6 +94,17 @@ public sealed class UsageCollector(UsageStore store, TokenStore tokens)
             var id = $"{p.ProviderId}:{p.AccountId}";
             if (error is not null) { _errors[id] = error; continue; }
             _errors.TryRemove(id, out _);
+            if (p is GitHubCopilotProvider)
+            {
+                // A successful response determines which limits still exist. Keep historical
+                // samples, but do not rank or alert on a cap that the account no longer has.
+                var live = snapshots.Select(s => s.Key).ToHashSet();
+                foreach (var key in _latest.Keys.Where(k => k.ProviderId == p.ProviderId
+                    && (string.Equals(k.AccountId, p.AccountId, StringComparison.OrdinalIgnoreCase)
+                        || snapshots.Any(s => s.AccountId == k.AccountId))
+                    && !live.Contains(k)))
+                    _latest.TryRemove(key, out _);
+            }
             foreach (var s in snapshots)
             {
                 store.Add(s);
