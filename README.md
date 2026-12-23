@@ -2,9 +2,11 @@
 
 A Windows tray app that tracks AI coding subscriptions, shows whether you are burning them faster than an even pace, and keeps a history of usage, tokens and cost.
 
-<video src="https://github.com/user-attachments/assets/dfb476fc-02a5-49bb-9b48-9fe1f58508c7" controls muted></video>
+<img src="docs/tour.gif" alt="Showcase: the tray ring, the popup, starred quotas, Burn, one quota in detail, Pace for Work / Personal / All, and the four looks" width="760">
 
-*The showcase: 90 seconds, no sound. The usage in it is made up.*
+*That is a short cut. The whole showcase (90 seconds, no sound) is below; the GitHub mobile app shows only the GIF. The usage in it is made up.*
+
+<video src="https://github.com/user-attachments/assets/dfb476fc-02a5-49bb-9b48-9fe1f58508c7" controls muted></video>
 
 - **Tray ring**: the arc is how much of the quota is used. The notch is where an even pace would be today. The arc past the notch is overburn (amber or red); a faint stretch before it is budget in hand. It follows the **tray profile** (Work by default) and shows the quota furthest over pace, unless you pick one.
 - **Click** the ring for the summary popup: the tray profile's quotas at a glance, with a profile switch. **Double-click** for the dashboard, **right-click** for the menu.
@@ -112,7 +114,7 @@ dotnet run --project src/AvaCodeStats -- --screenshots artifacts/shots   # pictu
 
 The pictures and the video above don't use your data: `showcase.ps1` makes up two months of usage (`demo-data.py`), takes the pictures and films the app on it (`--tour`, which refuses anything else), and cuts the film (`make-video.py`, whose scenes read like a script).
 
-The `<video>` at the top plays a copy of `docs/tour.mp4` uploaded with the GitHub CLI. After a remake, upload a copy under 10 MB with `gh pr edit <number> --attach showcase.mp4` (`gh pr create`, `gh pr comment` and the `gh issue` commands take `--attach` too), and put the address it adds to the pull request in the `src`.
+The `<video>` under the GIF plays a copy of `docs/tour.mp4` uploaded with the GitHub CLI. After a remake, upload a copy under 10 MB with `gh pr edit <number> --attach showcase.mp4` (`gh pr create`, `gh pr comment` and the `gh issue` commands take `--attach` too), and put the address it adds to the pull request in the `src`.
 
 Then use **Start with Windows** in the tray menu.
 
