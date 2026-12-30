@@ -16,6 +16,7 @@ internal sealed class ChartSeries
     public required Color Color { get; init; }
     public required double[] X { get; init; }
     public required double[] Y { get; init; }
+    public ChartLine Line => field ??= new ChartLine(X, Y);
     public SeriesKind Kind { get; init; } = SeriesKind.Line;
     public bool Smooth { get; init; }
     public bool Dashed { get; init; }
@@ -80,7 +81,6 @@ internal sealed class ChartView : FrameworkElement
     /// <summary>The hover guide and tooltip, on top of the chart: a mouse move redraws only this.</summary>
     private readonly HoverLayer _hover = new();
     private ChartModel? _model;
-    private double[]? _hoverXs;
     private Point? _mouse;
     private Rect _plot;
     private ChartAxis _axis;
@@ -98,7 +98,7 @@ internal sealed class ChartView : FrameworkElement
     public ChartModel? Model
     {
         get => _model;
-        set { _model = value; _hoverXs = null; InvalidateVisual(); }
+        set { _model = value; InvalidateVisual(); }
     }
 
     protected override int VisualChildrenCount => 1;
@@ -151,7 +151,7 @@ internal sealed class ChartView : FrameworkElement
     private void Draw(DrawingContext dc, ChartModel m, Palette p)
     {
         // Y scale
-        var dataMax = m.Series.SelectMany(s => s.Y).DefaultIfEmpty(0).Max();
+        var dataMax = m.Series.Where(s => s.Y.Length > 0).Select(s => s.Y.Max()).DefaultIfEmpty(0).Max();
         var lineMax = m.Lines.Select(l => l.Y).DefaultIfEmpty(0).Max();
         _axis = ChartAxis.Fit(m.YMax ?? Math.Max(dataMax, lineMax) * 1.08, m.YMin, m.YSteps ?? (m.YMin is null ? 5 : 4));
         // With nothing to measure, a scale means nothing: only the base line stays.
@@ -331,12 +331,17 @@ internal sealed class ChartView : FrameworkElement
     private void DrawLine(DrawingContext dc, ChartModel m, ChartSeries s, bool fill)
     {
         if (s.X.Length < 2) return;
-        var pts = s.X.Select((x, i) => new Point(Px(x, m), Py(s.Y[i]))).ToArray();
+        var width = _plot.Width * VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var dense = !s.Smooth && !s.Dashed && s.X.Length > 2 * width && m.XMax > m.XMin;
+        var indices = dense
+            ? s.Line.DrawingIndices(m.XMin, width / (m.XMax - m.XMin))
+            : Enumerable.Range(0, s.X.Length);
+        var pts = indices.Select(i => new Point(Px(s.X[i], m), Py(s.Y[i]))).ToArray();
         var line = new StreamGeometry();
         using (var c = line.Open())
         {
             c.BeginFigure(pts[0], false, false);
-            AddPath(c, pts, s.Smooth);
+            AddPath(c, pts, s.Smooth, dense);
         }
         line.Freeze();
 
@@ -347,7 +352,7 @@ internal sealed class ChartView : FrameworkElement
             {
                 c.BeginFigure(new Point(pts[0].X, _plot.Bottom), true, true);
                 c.LineTo(pts[0], false, false);
-                AddPath(c, pts, s.Smooth);
+                AddPath(c, pts, s.Smooth, dense);
                 c.LineTo(new Point(pts[^1].X, _plot.Bottom), false, false);
             }
             area.Freeze();
@@ -360,15 +365,21 @@ internal sealed class ChartView : FrameworkElement
 
         var pen = new Pen(ThemeService.Brush(s.Color), s.Thickness)
         {
-            LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round,
+            LineJoin = dense ? PenLineJoin.Bevel : PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round,
             DashStyle = s.Dashed ? new DashStyle([2, 2.5], 0) : null,
         };
+        pen.Freeze();
         dc.DrawGeometry(null, pen, line);
     }
 
     /// <summary>Straight segments, or a Catmull-Rom curve that never dips below the baseline.</summary>
-    private void AddPath(StreamGeometryContext c, Point[] pts, bool smooth)
+    private void AddPath(StreamGeometryContext c, Point[] pts, bool smooth, bool dense)
     {
+        if (dense)
+        {
+            c.PolyLineTo(new ArraySegment<Point>(pts, 1, pts.Length - 1), true, false);
+            return;
+        }
         if (!smooth || pts.Length < 3)
         {
             for (var i = 1; i < pts.Length; i++) c.LineTo(pts[i], true, true);
@@ -414,20 +425,15 @@ internal sealed class ChartView : FrameworkElement
         if (hoverSeries.Count == 0) return;
 
         // Nearest X among all tooltip series.
-        _hoverXs ??= hoverSeries.SelectMany(s => s.X).Distinct().ToArray();
-        var x = _hoverXs.MinBy(v => Math.Abs(Px(v, m) - mouse.X));
+        double Pixel(double v) => Px(v, m);
+        var x = hoverSeries.Select(s => s.Line.NearestX(mouse.X, Pixel)).MinBy(v => Math.Abs(Pixel(v) - mouse.X));
         var px = Px(x, m);
 
         var rows = new List<(string name, string value, Color color)>();
         foreach (var s in hoverSeries)
         {
-            var i = Array.IndexOf(s.X, x);
-            if (i < 0)
-            {
-                // Line series sampled at other times: show the latest value at or before x.
-                i = Array.FindLastIndex(s.X, v => v <= x);
-                if (i < 0 || s.Kind == SeriesKind.Bars) continue;
-            }
+            var i = s.Line.ValueIndex(x);
+            if (i < 0 || (s.Kind == SeriesKind.Bars && s.X[i] != x)) continue;
             var (at, value) = (s.X[i], s.Y[i]);
             if (s.Straight && at < x && i + 1 < s.X.Length)
                 (at, value) = (x, value + (s.Y[i + 1] - value) * (x - at) / (s.X[i + 1] - at));

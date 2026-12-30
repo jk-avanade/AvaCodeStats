@@ -17,7 +17,7 @@ public partial class AnalyticsPage : UserControl, IPage
     private readonly AppHost _host;
     private readonly string _mode;
     private string _range = "30d";
-    private Task<ReportReader.Result>? _request;
+    private ReportReader.Request? _request;
     private TokenReport? _report;
     private TimeSpan _bucket;
     private Palette? _palette;
@@ -28,6 +28,7 @@ public partial class AnalyticsPage : UserControl, IPage
         _mode = mode;
         InitializeComponent();
         Range30.IsChecked = true;
+        Unloaded += (_, _) => ReleaseReport();
         Intro.Text = IsCost
             ? "Claude Code, Codex, GitHub Copilot and Antigravity, read from their logs on this PC.\nCost is an API list-price estimate of the same usage."
             : "Claude Code, Codex, GitHub Copilot and Antigravity, read from their logs on this PC.";
@@ -55,6 +56,12 @@ public partial class AnalyticsPage : UserControl, IPage
         if (IsLoaded) FillRows();
     }
 
+    private void ReleaseReport()
+    {
+        _request?.Release();
+        _request = null;
+    }
+
     internal Task Ready { get; private set; } = Task.CompletedTask;
     public void Refresh()
     {
@@ -63,29 +70,29 @@ public partial class AnalyticsPage : UserControl, IPage
         Empty.Text = nothing;
         foreach (UIElement part in Parts.Children)
             part.Visibility = (part == Empty) == (nothing is not null) ? Visibility.Visible : Visibility.Collapsed;
-        if (nothing != null) { _request = null; return; }
-        var request = _host.Reports.Read(settings, _range);
+        if (nothing != null) { ReleaseReport(); return; }
+        var request = _host.Reports.Read(settings, _range, _request);
         if (_request == request)
         {
             if (!Ready.IsCompleted) { Results.Visibility = Visibility.Collapsed; return; }
             if (_palette != ThemeService.Current) Render();
-            if (IsCost && request.IsCompletedSuccessfully) Leverage.Show(settings, request.Result);
+            if (IsCost && request.Work.IsCompletedSuccessfully) Leverage.Show(settings, request.Work.Result);
             return;
         }
         _request = request;
         Ready = ReadAsync(request);
     }
 
-    private async Task ReadAsync(Task<ReportReader.Result> request)
+    private async Task ReadAsync(ReportReader.Request request)
     {
-        if (!request.IsCompleted)
+        if (!request.Work.IsCompleted)
         {
             LoadStatus.Text = "Loading local activity…";
             Results.Visibility = Visibility.Collapsed;
         }
         try
         {
-            var result = await request;
+            var result = await request.Work;
             if (request != _request) return;
             _report = result.Report;
             _bucket = result.Bucket;
@@ -97,7 +104,7 @@ public partial class AnalyticsPage : UserControl, IPage
         catch (Exception)
         {
             if (request != _request) return;
-            _request = null;
+            ReleaseReport();
             LoadStatus.Text = "Local activity unavailable. Refresh to retry.";
             Results.Visibility = Visibility.Collapsed;
         }

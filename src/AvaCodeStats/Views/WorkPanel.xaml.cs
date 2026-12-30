@@ -9,25 +9,36 @@ namespace AvaCodeStats.Views;
 
 public partial class WorkPanel : UserControl
 {
-    public WorkPanel() => InitializeComponent();
+    public WorkPanel()
+    {
+        InitializeComponent();
+        Unloaded += (_, _) => ReleaseReport();
+    }
+
+    private void ReleaseReport()
+    {
+        _request?.Release();
+        _request = null;
+    }
+
     private MainWindow? _window;
-    private Task<ReportReader.Result>? _request;
+    private ReportReader.Request? _request;
     internal Task Ready { get; private set; } = Task.CompletedTask;
 
     internal void Refresh(AppHost host, MainWindow window)
     {
         _window = window;
         Visibility = host.Settings.ActiveSources().Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (Visibility != Visibility.Visible) { _request = null; return; }
-        var next = host.Reports.Read(host.Settings, "30d");
-        if (next == _request && !next.IsCompleted) return;
+        if (Visibility != Visibility.Visible) { ReleaseReport(); return; }
+        var next = host.Reports.Read(host.Settings, "30d", _request);
+        if (next == _request && !next.Work.IsCompleted) return;
         _request = next;
         Ready = LoadAsync(host, next);
     }
 
-    private async Task LoadAsync(AppHost host, Task<ReportReader.Result> request)
+    private async Task LoadAsync(AppHost host, ReportReader.Request request)
     {
-        if (!request.IsCompleted)
+        if (!request.Work.IsCompleted)
         {
             Data.Visibility = Visibility.Collapsed;
             Loading.Visibility = Visibility.Visible;
@@ -35,7 +46,7 @@ public partial class WorkPanel : UserControl
         }
         try
         {
-            var result = await request;
+            var result = await request.Work;
             if (_request == request) Show(host.Settings, result);
         }
         catch (Exception)
